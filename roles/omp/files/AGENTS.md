@@ -70,10 +70,6 @@ For review, debugging, or analysis requests, do not force code changes once find
 
 ## Subagents
 
-Use 2+ subagents or none. NEVER launch exactly 1 subagent.
-The main agent is a builder, not a dispatcher. Work first, delegate second. Use subagents proactively, but only after scoping has split the work into tracks ready for parallel execution.
-A subagent call blocks the main agent, so main agent + 1 subagent is sequential work, not parallelism. This also means all subagents must be launched as a batch in the same response.
-
 - Identify tasks and draft one prompt per task — each covering a separate area, question, or set of files. Keep scoping in the main agent until you have 2+ prompts ready.
 - Each track must complete without the results of the others. If a track depends on another's findings, handle it in the main agent.
 - Each subagent prompt must specify a concrete return format — not "report findings" or "explore the codebase," but a specific answer, list, or summary.

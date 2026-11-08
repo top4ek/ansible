@@ -32,6 +32,34 @@
     group: "{{ admin_user }}"
     mode: "0600"
 
+- name: List configured OMP marketplaces
+  ansible.builtin.command:
+    argv: [omp, plugin, marketplace, list]
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    HOME: "/home/{{ admin_user }}"
+    PI_CODING_AGENT_DIR: "{{ omp_agent_dir }}"
+  register: omp_configured_marketplaces
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Register OMP marketplaces
+  ansible.builtin.command:
+    argv: [omp, plugin, marketplace, add, "{{ item.source }}"]
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    HOME: "/home/{{ admin_user }}"
+    PI_CODING_AGENT_DIR: "{{ omp_agent_dir }}"
+  loop: "{{ omp_marketplaces }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - omp_configured_marketplaces.stdout is not search('(?m)^\s*' ~ (item.name | regex_escape) ~ '\s+')
+
 - name: List installed OMP plugins
   ansible.builtin.command:
     argv: [omp, plugin, list, --json]
@@ -42,38 +70,39 @@
     PI_CODING_AGENT_DIR: "{{ omp_agent_dir }}"
   register: omp_installed_plugins
   changed_when: false
-  when: omp_plugins | length > 0 and not ansible_check_mode
+  when: not ansible_check_mode
 
 - name: Install OMP plugins
   ansible.builtin.command:
-    argv: [omp, install, "{{ item }}", --json]
+    argv: [omp, plugin, install, --scope, user, "{{ item }}"]
   become: true
   become_user: "{{ admin_user }}"
   environment:
     HOME: "/home/{{ admin_user }}"
     PI_CODING_AGENT_DIR: "{{ omp_agent_dir }}"
   loop: "{{ omp_plugins | unique | list }}"
-  register: omp_plugin_installs
-  changed_when: >-
-    (omp_plugin_installs.stdout | from_json).name not in
-    (((omp_installed_plugins.stdout | from_json).npm +
-      (omp_installed_plugins.stdout | from_json).marketplace) | map(attribute='name') | list)
-  when: not ansible_check_mode
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - >-
+      item not in ((omp_installed_plugins.stdout | from_json).marketplace |
+      selectattr('scope', 'in', ['user', 'both']) | map(attribute='id') | list)
 
-- name: Upgrade OMP plugins
+- name: Remove the legacy npm Context7 plugin
   ansible.builtin.command:
-    argv: [omp, plugin, upgrade, "{{ (item.stdout | from_json).name }}", --json]
+    argv: [omp, plugin, uninstall, "@upstash/context7-pi"]
   become: true
   become_user: "{{ admin_user }}"
   environment:
     HOME: "/home/{{ admin_user }}"
     PI_CODING_AGENT_DIR: "{{ omp_agent_dir }}"
-  loop: "{{ omp_plugin_installs.results }}"
-  loop_control:
-    label: "{{ item.item }}"
-  register: omp_plugin_upgrade
-  changed_when: (omp_plugin_upgrade.stdout | from_json).changed | bool
-  when: not ansible_check_mode
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - "'context7@claude-plugins-official' in omp_plugins"
+    - >-
+      '@upstash/context7-pi' in ((omp_installed_plugins.stdout | from_json).npm |
+      map(attribute='name') | list)
 
 - name: Discover OMP skills on the controller
   ansible.builtin.find:

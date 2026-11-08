@@ -1,8 +1,14 @@
 ---
 omp_packages:
 
+omp_marketplaces:
+  - name: claude-plugins-official
+    source: anthropics/claude-plugins-official
+
 omp_plugins:
-  - npm:@upstash/context7-pi
+  - "@bopstack/pi-codegraph"
+  - context7@claude-plugins-official
+  - mattpocock-skills@claude-plugins-official
 
 omp_agent_dir: "/home/{{ admin_user }}/.omp/agent"
 
@@ -15,6 +21,7 @@ omp_config:
   composer:
     shape: claude
     tokenRate: true
+    predictions: false
   plan:
     autosave: false
   memory:
@@ -27,16 +34,6 @@ omp_config:
     enhancedRecall: true
     noEmbeddings: false
     llmMode: smol
-  modelRoles:
-    default: openai-codex/gpt-6.1-terra:medium
-    tiny: openai-codex/gpt-6-luna:medium
-    image: openai-codex/gpt-image-2
-    slow: openai-codex/gpt-6.1-sol:medium
-    plan: openai-codex/gpt-6-astra:medium
-    vision: openai-codex/gpt-6.1-terra:low
-    commit: openai-codex/gpt-6-luna:low
-    advisor: openai-codex/gpt-6.1-terra:medium
-    task: openai-codex/gpt-6.1-sol:auto
   cycleOrder:
     - smol
     - default
@@ -52,7 +49,7 @@ omp_config:
   statusLine:
     preset: nerd
     separator: none
-    contextLine: percentage
+    contextLine: embedded
   display:
     showTokenUsage: true
     shimmer: kitt
@@ -61,9 +58,9 @@ omp_config:
     cacheMissMarker: true
     smoothStreaming: true
   marketplace:
-    autoUpdate: notify
+    autoUpdate: auto
   power:
-    sleepPrevention: "on"
+    sleepPrevention: idle
   lsp:
     formatOnWrite: true
     diagnosticsOnEdit: false
@@ -73,7 +70,8 @@ omp_config:
     enabled: true
   bash:
     autoBackground:
-      enabled: false
+      enabled: true
+    gitGuard: true
   terminal:
     showProgress: true
   read:
@@ -84,3 +82,83 @@ omp_config:
     enabled: true
   commands:
     enableClaudeUser: true
+  providers:
+    openai-codex:
+      daybreak: false
+  disabledProviders:
+    - anthropic
+    - google
+  find:
+    enabled: auto
+  vault:
+    enabled: false
+  edit:
+    mode: hashline
+  compaction:
+    handoffSaveToDisk: true
+  steeringMode: all
+  loop:
+    mode: reset
+  tools:
+    approvalMode: yolo
+  error:
+    notify: "on"
+  autoResume: true
+  startup:
+    quiet: true
+    setupWizard: false
+    checkUpdate: false
+  defaultThinkingLevel: medium
+  advisor:
+    enabled: false
+    reviewMode: turn
+  isolation:
+    backend: auto
+  browser:
+    headless: true
+  prewalk:
+    auto: "off"
+    enabled: false
+    from: "@default"
+    autoTarget: "@smol"
+  codexResets:
+    autoRedeem: "no"
+  dev:
+    autoqaConsent: denied
+  modelRoles:
+    advisor: deepseek/deepseek-v4-pro:high
+    commit: openai-codex/gpt-6-luna:low
+    default: openai-codex/gpt-6.1-terra:low
+    image: openai-codex/gpt-image-2
+    judge: deepseek/deepseek-v4-flash:low
+    memory: openai-codex/gpt-6-luna
+    plan: openai-codex/gpt-6-astra:low
+    slow: openai-codex/gpt-6.1-sol:medium
+    smol: openai-codex/gpt-6-luna:medium
+    task: deepseek/deepseek-v4-flash:high
+    tiny: openai-codex/gpt-6-luna:low
+    vision: deepseek/deepseek-v4-flash-vision-exp
+  task:
+    eager: default
+    enableEffort: true
+    perCallModel: "off"
+    enableLsp: true
+    batch: true
+    maxEffort: high
+    agentModelOverrides:
+      reviewer: "@slow"
+      scout: "@smol"
+      seance: "@tiny"
+      security-reviewer: "@slow"
+      sonic: "@tiny"
+      task: "@task"
+  tui:
+    textSizing: true
+    codexResetFireworks: true
+    titleSpinner: braille
+    tight: false
+  personality: pragmatic
+  spelling:
+    autocomplete: smollm
+  session:
+    worktreeScope: repo
