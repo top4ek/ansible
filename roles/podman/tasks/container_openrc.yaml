@@ -8,6 +8,33 @@
     group: root
     mode: "0755"
 
+- name: Read OpenRC project state before starting it
+  become: true
+  ansible.builtin.command:
+    argv: [service, "{{ container_name }}", status]
+  register: podman_project_status
+  changed_when: false
+  check_mode: false
+  failed_when: podman_project_status.rc not in [0, 3]
+
+- name: Remove inactive project containers before applying changes
+  become: true
+  become_user: "{{ admin_user }}"
+  environment: "{{ podman_rootless_environment }}"
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/bin/podman-compose,
+        --in-pod=false,
+        -f,
+        "{{ podman_compose_dest }}",
+        down,
+      ]
+  when:
+    - podman_apply | default(false) | bool
+    - podman_project_status.rc != 0
+  changed_when: true
+
 - name: Enable and start OpenRC service
   become: true
   ansible.builtin.service:
@@ -18,5 +45,7 @@
 - name: Apply changes to compose project
   become: true
   ansible.builtin.command: "service {{ container_name }} reload"
-  when: podman_apply | default(false) | bool
+  when:
+    - podman_apply | default(false) | bool
+    - podman_project_status.rc == 0
   changed_when: true

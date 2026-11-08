@@ -15,6 +15,35 @@
     dest: "/home/{{ admin_user }}/.config/systemd/user/{{ container_name }}.service"
     mode: "0644"
 
+- name: Read systemd user project state before starting it
+  become: true
+  become_user: "{{ admin_user }}"
+  environment: "{{ podman_rootless_environment }}"
+  ansible.builtin.command:
+    argv: [systemctl, --user, is-active, "{{ container_name }}.service"]
+  register: podman_project_status
+  changed_when: false
+  check_mode: false
+  failed_when: podman_project_status.rc not in [0, 3, 4]
+
+- name: Remove inactive project containers before applying changes
+  become: true
+  become_user: "{{ admin_user }}"
+  environment: "{{ podman_rootless_environment }}"
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/bin/podman-compose,
+        --in-pod=false,
+        -f,
+        "{{ podman_compose_dest }}",
+        down,
+      ]
+  when:
+    - podman_apply | default(false) | bool
+    - podman_project_status.rc != 0
+  changed_when: true
+
 - name: Enable and start compose unit
   become: true
   become_user: "{{ admin_user }}"
@@ -32,4 +61,6 @@
     name: "{{ container_name }}.service"
     state: reloaded
     scope: user
-  when: podman_apply | default(false) | bool
+  when:
+    - podman_apply | default(false) | bool
+    - podman_project_status.rc == 0
