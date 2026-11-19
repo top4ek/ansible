@@ -132,10 +132,10 @@ omp_config:
     image: openai-codex/gpt-image-2
     judge: deepseek/deepseek-v4-flash:low
     memory: openai-codex/gpt-6-luna
-    plan: openai-codex/gpt-6-astra:low
-    slow: openai-codex/gpt-6.1-sol:medium
+    plan: openai-codex/gpt-6.2-astra:low
+    slow: openai-codex/gpt-6.2-sol:medium
     smol: openai-codex/gpt-6-luna:medium
-    task: deepseek/deepseek-v4-flash:high
+    task: openai-codex/gpt-6.2-terra:mei
     tiny: openai-codex/gpt-6-luna:low
     vision: deepseek/deepseek-v4-flash-vision-exp
   task:
