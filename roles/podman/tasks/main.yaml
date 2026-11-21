@@ -11,6 +11,35 @@
       - passt
       - fuse-overlayfs
 
+- name: Read the installed Podman version
+  ansible.builtin.command:
+    argv:
+      - podman
+      - version
+      - --format
+      - "{{ '{{.Client.Version}}' }}"
+  register: podman_cli_version
+  changed_when: false
+
+- name: Enable the rootless cgroup workaround where Podman still needs it
+  ansible.builtin.set_fact:
+    podman_rootless_cgroups_workaround: "{{ ansible_facts['service_mgr'] in ['openrc', 'rc'] and
+      (podman_cli_version.stdout is version('6.1.4', '<')) }}"
+
+- name: Report the rootless cgroup state
+  ansible.builtin.debug:
+    msg: >-
+      {% if podman_rootless_cgroups_workaround | bool -%}
+      Rootless cgroups are disabled: podman {{ podman_cli_version.stdout }} predates the
+      unlimited-pids fix (podman#29909), and without cgroup delegation crun refuses the
+      pids limit that Docker clients always send.
+      {%- else -%}
+      WARNING: podman {{ podman_cli_version.stdout }} contains the unlimited-pids fix
+      (6.1.4+). Rootless cgroups stay enabled; the workaround in
+      roles/podman/defaults/main.yaml is obsolete and can be removed.
+      {%- endif %}
+  when: ansible_facts['service_mgr'] in ['openrc', 'rc']
+
 - name: Allow rootless bind to privileged ports
   become: true
   ansible.builtin.copy:
@@ -55,6 +84,8 @@
     owner: root
     group: root
     mode: "0644"
+  vars:
+    podman_cgroups_mode: enabled
 
 - name: Ensure user containers config directory exists
   become: true
@@ -73,6 +104,9 @@
     owner: "{{ admin_user }}"
     group: "{{ admin_user }}"
     mode: "0644"
+  vars:
+    podman_cgroups_mode: "{{ podman_rootless_cgroups }}"
+  notify: Restart podman-api
 
 - name: Configure local registry mirrors
   ansible.builtin.include_tasks: registries.yaml

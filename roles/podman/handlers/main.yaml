@@ -1,0 +1,7 @@
+---
+- name: Restart podman-api
+  become: true
+  ansible.builtin.service:
+    name: podman-api
+    state: restarted
+  when: ansible_facts['service_mgr'] in ['openrc', 'rc']
