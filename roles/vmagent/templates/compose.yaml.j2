@@ -10,6 +10,7 @@ services:
       - "-promscrape.config=/etc/vmagent/scrape.yaml"
       - "-remoteWrite.url={{ vmagent.remote_write_url }}"
       - "-remoteWrite.tmpDataPath=/vmagentdata"
+      - "-remoteWrite.maxDiskUsagePerURL={{ vmagent.max_disk_usage_per_url | default(vmagent_max_disk_usage_per_url) }}"
     volumes:
       - "{{ compose_project_dir }}/scrape.yaml:/etc/vmagent/scrape.yaml:ro"
       - "{{ compose_project_dir }}/data:/vmagentdata"

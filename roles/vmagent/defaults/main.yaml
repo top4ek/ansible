@@ -3,8 +3,13 @@ vmagent_container_name: "vmagent"
 vmagent_container_dir: "/home/{{ admin_user }}/containers/{{ vmagent_container_name }}"
 vmagent_image: "docker.io/victoriametrics/vmagent"
 
+# Budget per remote-write receiver, in bytes; queue chunks are approximately 500MB.
+# This is not a cap on total container/host disk usage. Old queued data may be lost.
+vmagent_max_disk_usage_per_url: 524288000 # 500 MiB
+
 # vmagent:
 #   version: latest
 #   remote_write_url: http://monitoring.example/api/v1/write
 #   scrape_interval: 15s
 #   local_exporter_endpoint: 127.0.0.1:9100
+#   max_disk_usage_per_url: 524288000  # bytes, >= 500 MiB; overrides the role default

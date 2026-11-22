@@ -6,3 +6,6 @@ scrape_configs:
     static_configs:
       - targets:
           - "{{ vmagent.local_exporter_endpoint | default('127.0.0.1:' ~ (node_exporter.port | default(9100, true))) }}"
+        labels:
+          instance: {{ inventory_hostname | to_json }}
+          monitoring_schema: inventory_v1

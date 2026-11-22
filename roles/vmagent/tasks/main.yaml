@@ -4,8 +4,11 @@
     that:
       - "'podman' in (host_roles | default([]))"
       - vmagent.remote_write_url | default('') | length > 0
+      - (vmagent.max_disk_usage_per_url | default(vmagent_max_disk_usage_per_url)) is integer
+      - (vmagent.max_disk_usage_per_url | default(vmagent_max_disk_usage_per_url)) >= 524288000
     fail_msg: >-
-      vmagent requires the podman role and a non-empty vmagent.remote_write_url
+      vmagent requires the podman role, a non-empty vmagent.remote_write_url,
+      and max_disk_usage_per_url as an integer byte budget of at least 524288000 (500 MiB)
 
 - name: Ensure vmagent data directory exists
   ansible.builtin.file:
