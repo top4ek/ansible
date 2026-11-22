@@ -135,7 +135,7 @@ omp_config:
     plan: openai-codex/gpt-6.2-astra:low
     slow: openai-codex/gpt-6.2-sol:medium
     smol: openai-codex/gpt-6-luna:medium
-    task: openai-codex/gpt-6.2-terra:mei
+    task: deepseek/deepseek-v4-flash:high
     tiny: openai-codex/gpt-6-luna:low
     vision: deepseek/deepseek-v4-flash-vision-exp
   task:
