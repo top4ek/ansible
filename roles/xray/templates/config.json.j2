@@ -1,131 +1,67 @@
-{
-  "log": {
-    "loglevel": "warning"
-  },
-  "inbounds": [
-    {
-      "listen": "0.0.0.0",
-      "port": 8080,
-      "protocol": "vless",
-      "settings": {
-        "decryption": "none",
-        "clients": [
-{% for user in xray.users %}
-          {
-            "id": "{{ user.uuid }}"
-          }{{ "," if not loop.last }}
+{% set local_ru = xray.ru_split == 'direct' %}
+{% set ru_target = {'outboundTag': 'direct'} if local_ru else {'balancerTag': 'peers'} %}
+{% set other_target = {'balancerTag': 'peers'} if local_ru else {'outboundTag': 'direct'} %}
+{% set inbounds = [] %}
+{% for inbound in xray.inbounds %}
+{% set clients = [] %}
+{% for uuid in inbound.users %}
+{% set _ = clients.append({'id': uuid}) %}
 {% endfor %}
-        ]
-      },
-      "streamSettings": {
-        "network": "xhttp",
-        "security": "none",
-        "xhttpSettings": {
-          "mode": "stream-one",
-          "path": "{{ xray.path }}"
-        }
-      },
-      "sniffing": {
-        "enabled": true,
-        "destOverride": [
-          "http",
-          "tls",
-          "quic"
-        ]
-      }
-    }{% if xray.socks is defined %},
-    {
-      "listen": "0.0.0.0",
-      "port": 8081,
-      "protocol": "socks",
-      "settings": {
-        "auth": "noauth",
-        "udp": true
-      },
-      "sniffing": {
-        "enabled": true,
-        "destOverride": [
-          "http",
-          "tls"
-        ]
-      }
-    }{% endif %}
-  ],
-  "outbounds": [
-    {
-      "tag": "direct",
-      "protocol": "freedom",
-      "settings": {}
-    },
-{% if xray.upstream is defined %}
-    {
-      "tag": "{{ xray.upstream.tag }}",
-      "protocol": "vless",
-      "settings": {
-        "vnext": [
-          {
-            "address": "{{ xray.upstream.host }}",
-            "port": {{ xray.upstream.port }},
-            "users": [
-              {
-                "id": "{{ xray.upstream.uuid }}",
-                "encryption": "none"
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "network": "xhttp",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "{{ xray.upstream.host }}"{% if xray.upstream.alpn is defined %},
-          "alpn": {{ xray.upstream.alpn | to_json }}{% endif %}
-        },
-        "xhttpSettings": {
-          "mode": "{{ xray.upstream.mode | default('stream-one') }}",
-          "path": "{{ xray.upstream.path }}"
-        }
-      }
-    },
+{% set _ = inbounds.append({
+  'tag': inbound.tag, 'listen': '0.0.0.0', 'port': 8080 if inbound.tag == 'client' else 8082,
+  'protocol': 'vless', 'settings': {'decryption': 'none', 'clients': clients},
+  'streamSettings': {'network': 'xhttp', 'xhttpSettings': {
+    'path': inbound.path, 'mode': 'auto' if inbound.tag == 'client' else 'stream-up'
+  }}
+}) %}
+{% endfor %}
+{% if xray.socks is defined %}
+{% set _ = inbounds.append({
+  'tag': 'socks', 'listen': '0.0.0.0', 'port': 8081,
+  'protocol': 'socks', 'settings': {'auth': 'noauth', 'udp': true}
+}) %}
 {% endif %}
-    {
-      "protocol": "blackhole",
-      "settings": {},
-      "tag": "blocked"
-    }
-  ]{% if xray.upstream is defined %},
-  "routing": {
-    "domainStrategy": "IPIfNonMatch",
-    "rules": [
-      {
-        "type": "field",
-        "ip": [
-          "geoip:private",
-          "geoip:ru"
-        ],
-        "outboundTag": "direct"
-      },
-      {
-        "type": "field",
-        "domain": [
-          "geosite:private",
-          "geosite:category-ru"
-        ],
-        "outboundTag": "direct"
-      },
-      {
-        "type": "field",
-        "ip": [
-          "geoip:!ru"
-        ],
-        "outboundTag": "{{ xray.upstream.tag }}"
-      },
-      {
-        "type": "field",
-        "network": "tcp,udp",
-        "outboundTag": "{{ xray.upstream.tag }}"
-      }
-    ]
- }{% endif %}
-}
+{% set outbounds = [
+  {'tag': 'blocked', 'protocol': 'blackhole'},
+  {'tag': 'direct', 'protocol': 'freedom',
+   'settings': {'finalRules': [{'action': 'block', 'ip': xray_blocked_destinations, 'delay': '0-0'}]},
+   'streamSettings': {'sockopt': {'domainStrategy': 'ForceIP'}}},
+  {'tag': 'resolver', 'protocol': 'freedom'}
+] %}
+{% for peer in xray.upstreams %}
+{% set _ = outbounds.append({
+  'tag': 'mesh-peer-' ~ peer.tag, 'protocol': 'vless',
+  'settings': {'vnext': [{'address': peer.host, 'port': peer.port | int,
+                          'users': [{'id': peer.uuid, 'encryption': 'none'}]}]},
+  'streamSettings': {'network': 'xhttp', 'security': 'tls',
+                     'tlsSettings': {'serverName': peer.host},
+                     'xhttpSettings': {'path': peer.path, 'mode': peer.mode}}
+}) %}
+{% endfor %}
+{% set rules = [
+  {'inboundTag': ['mesh-dns'], 'outboundTag': 'resolver'},
+  {'ip': xray_blocked_destinations, 'outboundTag': 'blocked'},
+  {'inboundTag': ['server'], 'outboundTag': 'direct'},
+  {'domain': ['geosite:category-ru']} | combine(ru_target),
+  {'ip': ['geoip:ru']} | combine(ru_target),
+  {'network': 'tcp,udp'} | combine(other_target)
+] %}
+{{ {
+  'log': {'loglevel': 'warning', 'access': 'none'},
+  'dns': {'tag': 'mesh-dns', 'servers': [
+    {'address': '1.1.1.1', 'unexpectedIPs': xray_blocked_destinations},
+    {'address': '9.9.9.9', 'unexpectedIPs': xray_blocked_destinations}
+  ]},
+  'inbounds': inbounds,
+  'outbounds': outbounds,
+  'burstObservatory': {
+    'subjectSelector': ['mesh-peer-'],
+    'pingConfig': {'destination': xray.balancer.probe_url, 'interval': xray.balancer.interval,
+                   'sampling': 1, 'timeout': xray.balancer.timeout}
+  },
+  'routing': {
+    'domainStrategy': 'IPOnDemand', 'rules': rules,
+    'balancers': [{'tag': 'peers', 'selector': ['mesh-peer-'],
+                   'strategy': {'type': 'leastPing'}, 'fallbackTag': 'blocked'}]
+  }
+} | to_nice_json }}

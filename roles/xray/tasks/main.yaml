@@ -1,4 +1,20 @@
 ---
+- name: Validate xray mesh inputs
+  ansible.builtin.assert:
+    that:
+      - xray.domain is defined
+      - xray.inbounds | map(attribute='tag') | list | sort == ['client', 'server']
+      - xray.inbounds | map(attribute='path') | list | sort == ['/inclnt', '/insrv']
+      - xray.upstreams | length > 0
+      - xray.ru_split in ['direct', 'upstream']
+      - xray.balancer.probe_url is defined
+      - xray.balancer.interval is defined
+      - xray.balancer.timeout is defined
+      - xray_image is defined
+      - xray_geoip.checksum is defined
+      - xray_geosite.checksum is defined
+    fail_msg: Set the Xray mesh inputs documented in roles/xray/defaults/main.yaml.
+
 - name: Ensure xray project directory exists
   ansible.builtin.file:
     path: "{{ xray_container_dir }}"
@@ -9,23 +25,23 @@
 
 - name: Download geoip.dat
   ansible.builtin.get_url:
-    url: "https://cdn.jsdelivr.net/gh/v2fly/geoip@release/geoip.dat"
+    url: "{{ xray_geoip.url }}"
+    checksum: "{{ xray_geoip.checksum }}"
     dest: "{{ xray_container_dir }}/geoip.dat"
     owner: "{{ admin_user }}"
     group: "{{ admin_user }}"
     mode: "0644"
-  when: xray.upstream is defined
-  register: xray_geoip
+  register: xray_geoip_download
 
 - name: Download geosite.dat
   ansible.builtin.get_url:
-    url: "https://cdn.jsdelivr.net/gh/v2fly/domain-list-community@release/dlc.dat"
+    url: "{{ xray_geosite.url }}"
+    checksum: "{{ xray_geosite.checksum }}"
     dest: "{{ xray_container_dir }}/geosite.dat"
     owner: "{{ admin_user }}"
     group: "{{ admin_user }}"
     mode: "0644"
-  when: xray.upstream is defined
-  register: xray_geosite
+  register: xray_geosite_download
 
 - name: Render xray config
   ansible.builtin.template:
@@ -33,7 +49,9 @@
     dest: "{{ xray_container_dir}}/config.json"
     owner: "{{ admin_user }}"
     group: "{{ admin_user }}"
-    mode: "0644"
+    mode: "0600"
+  no_log: true
+  diff: false
   register: xray_config
 
 - name: Run xray container
@@ -42,4 +60,4 @@
     tasks_from: container.yaml
   vars:
     container_name: "{{ xray_container_name }}"
-    podman_recreate: "{{ (xray_config is changed) or (xray_geoip is changed) or (xray_geosite is changed) }}"
+    podman_recreate: "{{ (xray_config is changed) or (xray_geoip_download is changed) or (xray_geosite_download is changed) }}"

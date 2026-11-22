@@ -1,3 +1,29 @@
 ---
 xray_container_name: xray
 xray_container_dir: "/home/{{ admin_user }}/containers/{{ xray_container_name }}"
+
+# xray.domain: TLS hostname served by Traefik.
+# xray.inbounds: [{tag: client|server, path: /inclnt|/insrv, users: [UUID]}]
+# xray.upstreams: [{tag, host, port, path, uuid, mode}]
+# xray.balancer: {probe_url, interval, timeout}
+# xray.ru_split: direct on fronts, upstream on exits.
+# xray.socks: optional {listen: WG address, port: port}
+# xray_image, xray_geoip and xray_geosite (url/checksum) are shared inventory vars.
+xray_blocked_destinations:
+  - geoip:private
+  - 0.0.0.0/8
+  - 100.64.0.0/10
+  - 192.0.0.0/24
+  - 192.0.2.0/24
+  - 192.88.99.0/24
+  - 198.18.0.0/15
+  - 198.51.100.0/24
+  - 203.0.113.0/24
+  - 224.0.0.0/3
+  - "::/3"
+  - "4000::/2"
+  - "8000::/1"
+  - "2001::/23"
+  - "2001:db8::/32"
+  - "2002::/16"
+  - "3fff::/20"
