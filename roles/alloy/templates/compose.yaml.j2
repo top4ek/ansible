@@ -1,0 +1,23 @@
+services:
+  {{ alloy_container_name }}:
+    container_name: {{ alloy_container_name }}
+    image: "{{ alloy_image }}:{{ alloy.version | default('latest') }}"
+    restart: unless-stopped
+    network_mode: host
+    userns_mode: keep-id
+    user: "{{ admin_uid }}:{{ admin_gid }}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/tmp/alloy-data
+      - /etc/alloy/config.alloy
+    volumes:
+      - "{{ compose_project_dir }}/config.alloy:/etc/alloy/config.alloy:ro"
+      - "{{ compose_project_dir }}/data:/tmp/alloy-data"
+      - "/proc:/host/proc:ro"
+      - "/sys:/host/sys:ro"
+      - "/:/host/root:ro,rslave"

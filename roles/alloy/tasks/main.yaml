@@ -1,0 +1,76 @@
+---
+- name: Validate Alloy configuration
+  ansible.builtin.assert:
+    that:
+      - "'podman' in (host_roles | default([]))"
+      - "'vmagent' not in (host_roles | default([]))"
+      - alloy.remote_write_url | default('') | length > 0
+    fail_msg: "Alloy requires podman and alloy.remote_write_url; remove vmagent from the effective role list before switching"
+
+- name: Ensure Alloy data directory exists
+  ansible.builtin.file:
+    path: "{{ alloy_container_dir }}/data"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+
+- name: Render Alloy configuration
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: "{{ alloy_container_dir }}/config.alloy"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+  register: alloy_config
+
+- name: Check for the previous OpenRC sender
+  ansible.builtin.stat:
+    path: /etc/init.d/vmagent
+  register: alloy_previous_sender
+  when: ansible_facts['service_mgr'] in ['openrc', 'rc']
+
+- name: Stop and disable the previous OpenRC sender
+  ansible.builtin.service:
+    name: vmagent
+    state: stopped
+    enabled: false
+  when:
+    - ansible_facts['service_mgr'] in ['openrc', 'rc']
+    - alloy_previous_sender.stat.exists
+
+- name: Check for the previous systemd sender
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    HOME: "/home/{{ admin_user }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ admin_uid }}"
+  ansible.builtin.command:
+    argv:
+      [systemctl, --user, show, --property=LoadState, --value, vmagent.service]
+  register: alloy_previous_systemd_sender
+  changed_when: false
+  when: ansible_facts['service_mgr'] == 'systemd'
+
+- name: Stop and disable the previous systemd sender
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    HOME: "/home/{{ admin_user }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ admin_uid }}"
+  ansible.builtin.systemd_service:
+    name: vmagent.service
+    state: stopped
+    enabled: false
+    scope: user
+  when:
+    - ansible_facts['service_mgr'] == 'systemd'
+    - alloy_previous_systemd_sender.stdout == 'loaded'
+
+- name: Run Alloy container
+  ansible.builtin.include_role:
+    name: podman
+    tasks_from: container.yaml
+  vars:
+    container_name: "{{ alloy_container_name }}"
+    podman_recreate: "{{ alloy_config is changed }}"

@@ -1,0 +1,41 @@
+prometheus.exporter.unix "host" {
+  procfs_path              = "/host/proc"
+  sysfs_path               = "/host/sys"
+  rootfs_path              = "/host/root"
+  include_exporter_metrics = true
+  enable_collectors        = {{ alloy.extra_collectors | default(alloy_extra_collectors) | to_json }}
+}
+
+discovery.relabel "host" {
+  targets = prometheus.exporter.unix.host.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "node_exporter"
+  }
+  rule {
+    target_label = "instance"
+    replacement  = {{ inventory_hostname | to_json }}
+  }
+  rule {
+    target_label = "monitoring_schema"
+    replacement  = "inventory_v1"
+  }
+}
+
+prometheus.scrape "host" {
+  targets         = discovery.relabel.host.output
+  forward_to      = [prometheus.remote_write.metrics.receiver]
+  scrape_interval = {{ alloy.scrape_interval | default('15s') | to_json }}
+}
+
+prometheus.remote_write "metrics" {
+  endpoint {
+    url = {{ alloy.remote_write_url | to_json }}
+  }
+  wal {
+    truncate_frequency = {{ alloy.wal_truncate_frequency | default('2h') | to_json }}
+    min_keepalive_time = {{ alloy.wal_min_keepalive_time | default('5m') | to_json }}
+    max_keepalive_time = {{ alloy.wal_max_keepalive_time | default('8h') | to_json }}
+  }
+}

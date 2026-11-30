@@ -1,0 +1,25 @@
+---
+alloy_container_name: "alloy"
+alloy_container_dir: "/home/{{ admin_user }}/containers/{{ alloy_container_name }}"
+alloy_image: "docker.io/grafana/alloy"
+
+# alloy:
+#   version: latest
+#   remote_write_url: http://monitoring.example/api/v1/write
+#   scrape_interval: 15s
+#   wal_truncate_frequency: 2h
+#   wal_min_keepalive_time: 5m
+#   wal_max_keepalive_time: 8h
+#   extra_collectors: [buddyinfo, interrupts, ksmd, lnstat, meminfo_numa, network_route, processes, qdisc, softirqs, zoneinfo]
+# WAL retention is time-based; it does not impose a disk-size limit.
+alloy_extra_collectors:
+  - buddyinfo
+  - interrupts
+  - ksmd
+  - lnstat
+  - meminfo_numa
+  - network_route
+  - processes
+  - qdisc
+  - softirqs
+  - zoneinfo
