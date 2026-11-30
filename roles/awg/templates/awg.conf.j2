@@ -1,0 +1,29 @@
+[Interface]
+Address = {{ item.value.internal_ip }}
+ListenPort = {{ item.value.listen_port }}
+PrivateKey = {{ awg.private_key }}
+{% if item.value.table is defined %}
+Table = {{ item.value.table }}
+{% endif %}
+{% for key, name in [('jc', 'Jc'), ('jmin', 'Jmin'), ('jmax', 'Jmax'), ('s1', 'S1'), ('s2', 'S2'), ('s3', 'S3'), ('s4', 'S4'), ('h1', 'H1'), ('h2', 'H2'), ('h3', 'H3'), ('h4', 'H4'), ('header_protection_key', 'HeaderProtectionKey'), ('random_trailers', 'RandomTrailers'), ('i1', 'I1'), ('i2', 'I2'), ('i3', 'I3'), ('i4', 'I4'), ('i5', 'I5'), ('disable_cookies', 'DisableCookies'), ('content_padding_addition', 'ContentPaddingAddition'), ('rekey_after_time', 'RekeyAfterTime'), ('rekey_timeout', 'RekeyTimeout'), ('reject_after_time', 'RejectAfterTime'), ('keepalive_timeout', 'KeepaliveTimeout'), ('max_handshake_attempts', 'MaxHandshakeAttempts')] %}
+{% if key in awg_profile %}
+{{ name }} = {{ ('on' if awg_profile[key] else 'off') if key in ['random_trailers', 'disable_cookies'] else awg_profile[key] }}
+{% endif %}
+{% endfor %}
+{% for peer in item.value.peers | default([]) %}
+
+[Peer]
+PublicKey = {{ peer.public_key }}
+{% if peer.preshared_key is defined %}
+PresharedKey = {{ peer.preshared_key }}
+{% endif %}
+{% if peer.allowed_ips is defined %}
+AllowedIPs = {{ peer.allowed_ips | join(', ') }}
+{% endif %}
+{% if peer.endpoint is defined %}
+Endpoint = {{ peer.endpoint }}
+{% endif %}
+{% if peer.keep_alive is defined %}
+PersistentKeepalive = {{ peer.keep_alive }}
+{% endif %}
+{% endfor %}

@@ -1,0 +1,84 @@
+---
+- name: Check cached AmneziaWG binaries
+  ansible.builtin.stat:
+    path: "{{ awg_cache_dir }}/{{ item }}"
+  loop: "{{ awg_binary_names }}"
+  register: awg_cached_binaries
+  delegate_to: localhost
+  become: false
+
+- name: Extract missing AmneziaWG binaries
+  when: awg_cached_binaries.results | rejectattr('stat.exists') | list | length > 0
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  block:
+    - name: Create controller cache directory
+      ansible.builtin.file:
+        path: "{{ awg_cache_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Check whether the pinned image is available
+      ansible.builtin.command:
+        argv: [podman, image, exists, "{{ awg_image }}"]
+      register: awg_image_exists
+      changed_when: false
+      failed_when: awg_image_exists.rc not in [0, 1]
+
+    - name: Pull the pinned AmneziaWG image
+      ansible.builtin.command:
+        argv: [podman, pull, --arch, amd64, "{{ awg_image }}"]
+      when: awg_image_exists.rc == 1
+      changed_when: true
+
+    - name: Create an image extraction container
+      ansible.builtin.command:
+        argv: [podman, create, --pull=never, "{{ awg_image }}"]
+      register: awg_extraction_container
+      changed_when: false
+
+    - name: Extract binaries and remove the temporary container
+      block:
+        - name: Create a private extraction directory
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: ansible-awg-
+          register: awg_staging
+          changed_when: false
+
+        - name: Copy binaries from the image
+          ansible.builtin.command:
+            argv:
+              - podman
+              - cp
+              - "{{ awg_extraction_container.stdout }}:/usr/bin/{{ item.item }}"
+              - "{{ awg_staging.path }}/{{ item.item }}"
+          loop: "{{ awg_cached_binaries.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+          when: not item.stat.exists
+          changed_when: true
+
+        - name: Publish complete binaries to the cache
+          ansible.builtin.copy:
+            src: "{{ awg_staging.path }}/{{ item.item }}"
+            dest: "{{ awg_cache_dir }}/{{ item.item }}"
+            remote_src: true
+            mode: '0755'
+          loop: "{{ awg_cached_binaries.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+          when: not item.stat.exists
+      always:
+        - name: Remove the private extraction directory
+          ansible.builtin.file:
+            path: "{{ awg_staging.path }}"
+            state: absent
+          when: awg_staging.path is defined
+          changed_when: false
+
+        - name: Remove the image extraction container
+          ansible.builtin.command:
+            argv: [podman, rm, "{{ awg_extraction_container.stdout }}"]
+          changed_when: false

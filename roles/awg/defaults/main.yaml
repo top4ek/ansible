@@ -1,0 +1,8 @@
+---
+awg_image_digest: sha256:90f2b73334ea4e5baa5e318f5797f06bfb1dd7e8627ef50ad50cdf06a381e9c9
+awg_image: "docker.io/amneziavpn/amneziawg-go@{{ awg_image_digest }}"
+awg_cache_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.cache/ansible-awg/{{ awg_image_digest }}"
+awg_binary_names:
+  - amneziawg-go
+  - awg
+  - awg-quick

@@ -1,0 +1,15 @@
+---
+- name: Warn about unsupported AmneziaWG platforms
+  ansible.builtin.debug:
+    msg: AmneziaWG requires Alpine x86_64 with OpenRC; skipping this host.
+  when: >-
+    ansible_facts['os_family'] != 'Alpine' or
+    ansible_facts['architecture'] != 'x86_64' or
+    ansible_facts['service_mgr'] not in ['openrc', 'rc']
+
+- name: Configure AmneziaWG on Alpine x86_64 with OpenRC
+  ansible.builtin.include_tasks: Alpine.yaml
+  when:
+    - ansible_facts['os_family'] == 'Alpine'
+    - ansible_facts['architecture'] == 'x86_64'
+    - ansible_facts['service_mgr'] in ['openrc', 'rc']

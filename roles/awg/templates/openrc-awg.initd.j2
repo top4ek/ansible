@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+
+name="{{ item }}"
+description="AmneziaWG {{ item }}"
+
+depend() {
+  need net
+  after firewall
+}
+
+start() {
+  ebegin "Starting AmneziaWG {{ item }}"
+  /usr/local/bin/awg-quick up /etc/amneziawg/{{ item }}.conf
+  eend $?
+}
+
+stop() {
+  ebegin "Stopping AmneziaWG {{ item }}"
+  if ip link show "{{ item }}" >/dev/null 2>&1; then
+    /usr/local/bin/awg-quick down /etc/amneziawg/{{ item }}.conf
+  fi
+  eend $?
+}

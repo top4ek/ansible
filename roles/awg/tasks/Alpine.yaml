@@ -1,0 +1,94 @@
+---
+- name: Validate AmneziaWG configuration
+  ansible.builtin.assert:
+    that:
+      - awg is defined
+      - awg.private_key is defined
+      - awg.interfaces is defined
+      - awg_profile is defined
+      - awg_profile.jc is defined
+      - awg_profile.jmin is defined
+      - awg_profile.jmax is defined
+      - awg_profile.s1 is defined
+      - awg_profile.s2 is defined
+      - awg_profile.s3 is defined
+      - awg_profile.s4 is defined
+      - awg_profile.h1 is defined
+      - awg_profile.h2 is defined
+      - awg_profile.h3 is defined
+      - awg_profile.h4 is defined
+      - awg_profile.header_protection_key is defined
+      - awg_profile.random_trailers is defined
+    fail_msg: Define awg.private_key, awg.interfaces and the complete awg_profile.
+  no_log: true
+
+
+- name: Prepare AmneziaWG binaries on the controller
+  ansible.builtin.import_tasks: cache.yaml
+
+- name: Install AmneziaWG dependencies
+  ansible.builtin.package:
+    name:
+      - bash
+      - iproute2
+    state: present
+
+- name: Install AmneziaWG binaries
+  ansible.builtin.copy:
+    src: "{{ awg_cache_dir }}/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    owner: root
+    group: root
+    mode: '0755'
+  loop: "{{ awg_binary_names }}"
+  register: awg_binaries
+
+- name: Create AmneziaWG configuration directory
+  ansible.builtin.file:
+    path: /etc/amneziawg
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Render AmneziaWG configurations
+  ansible.builtin.template:
+    src: awg.conf.j2
+    dest: "/etc/amneziawg/{{ item.key }}.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  loop: "{{ awg.interfaces | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+  register: awg_configs
+
+- name: Install AmneziaWG OpenRC services
+  ansible.builtin.template:
+    src: openrc-awg.initd.j2
+    dest: "/etc/init.d/awg-quick@{{ item }}"
+    owner: root
+    group: root
+    mode: '0755'
+  loop: "{{ awg.interfaces.keys() | list }}"
+  register: awg_services
+
+- name: Check AmneziaWG interfaces
+  ansible.builtin.command:
+    argv: [ip, link, show, dev, "{{ item }}"]
+  loop: "{{ awg.interfaces.keys() | list }}"
+  register: awg_links
+  changed_when: false
+  failed_when: awg_links.rc not in [0, 1]
+  check_mode: false
+
+- name: Enable and start AmneziaWG services
+  ansible.builtin.service:
+    name: "awg-quick@{{ item }}"
+    enabled: true
+    state: "{{ 'restarted' if (awg_configs.results[awg_index].changed or awg_services.results[awg_index].changed or awg_binaries.changed or awg_links.results[awg_index].rc != 0) else 'started' }}"
+  loop: "{{ awg.interfaces.keys() | list }}"
+  loop_control:
+    index_var: awg_index
+  no_log: true
