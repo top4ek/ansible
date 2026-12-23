@@ -1,0 +1,25 @@
+---
+# Telemt is a drop-in replacement for the retired telego image. It takes the
+# same host_vars block (only renamed to `telemt:`), including the legacy full
+# `ee`+key+hex(domain) secret: the role splits it for [access.users] and
+# [censorship].
+telemt_version: "latest"
+telemt_container_name: telemt
+telemt_container_dir: "/home/{{ admin_user }}/containers/{{ telemt_container_name }}"
+telemt_secret_name: "telemt"
+telemt_log_level: "normal"
+telemt_web_port: 8080
+telemt_web_decoy_dir: "/var/lib/telemt/public"
+
+# Required host_vars shape (same as telego):
+#
+# telemt:
+#   secret: "ee..."          # unchanged from telego.secret
+#   port: 443                # unchanged from telego.port
+#   socks: "10.0.0.1:1080"   # unchanged from telego.socks (optional)
+#   web:                     # optional Telegram Desktop WEB proxy
+#     host: example.org      # unchanged from telego.web.host
+#     base_path: telegram    # unchanged from telego.web.base_path
+#     carrier: https         # https (default), https-lanes, websocket or websocket-lanes
+#     trusted_proxy_cidrs: ["10.89.0.2/32"]  # Traefik peer addresses on proxy
+#     public_addr: "203.0.113.10:443"        # optional; defaults to ansible_host:443

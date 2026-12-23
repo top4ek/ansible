@@ -1,0 +1,64 @@
+---
+- name: Validate telemt configuration
+  ansible.builtin.assert:
+    that:
+      - telemt.secret | default('') | length > 0
+      - telemt.port | default(0) | int > 0
+      - telemt.web is not defined or (telemt.web.host | default('') | length > 0)
+      - telemt.web is not defined or (telemt.web.base_path | default('') | length > 0)
+      - telemt.web is not defined or (telemt.web.trusted_proxy_cidrs | default([]) | length > 0)
+      - telemt.web is not defined or ((telemt.web.carrier | default('https')) in ['https', 'https-lanes', 'websocket', 'websocket-lanes'])
+    fail_msg: >-
+      telemt requires secret and port; when telemt.web is set, web.host,
+      web.base_path, web.trusted_proxy_cidrs and a supported web.carrier are
+      required
+
+- name: Ensure telemt container directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ telemt_container_dir }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+
+- name: Ensure telemt WEB decoy directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ telemt_container_dir }}/state/public"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  when: telemt.web is defined
+
+- name: Render telemt WEB decoy page
+  become: true
+  ansible.builtin.template:
+    src: decoy.html.j2
+    dest: "{{ telemt_container_dir }}/state/public/index.html"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+  when: telemt.web is defined
+  register: telemt_decoy
+
+- name: Render telemt configuration
+  become: true
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ telemt_container_dir }}/config.toml"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+  no_log: true
+  register: telemt_config
+
+- name: Run container
+  ansible.builtin.include_role:
+    name: podman
+    tasks_from: container.yaml
+  vars:
+    container_name: "{{ telemt_container_name }}" # noqa var-naming[no-role-prefix] -- shared podman role interface
+    compose_project_dir: "{{ telemt_container_dir }}" # noqa var-naming[no-role-prefix] -- shared podman role interface
+    podman_recreate: "{{ telemt_config is changed or (telemt_decoy is defined and telemt_decoy is changed) }}"

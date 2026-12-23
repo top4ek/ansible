@@ -1,0 +1,88 @@
+{# The legacy full ee secret keeps the old MTProxy links working: the same key
+   stays in [access.users] and the SNI domain moves to [censorship]. #}
+[general]
+use_middle_proxy = false
+log_level = {{ telemt.log_level | default(telemt_log_level) | to_json }}
+
+[general.modes]
+classic = false
+secure = false
+tls = true
+
+[network]
+ipv4 = true
+ipv6 = false
+prefer = 4
+
+[server]
+port = {{ telemt.port }}
+
+[server.api]
+enabled = true
+listen = "127.0.0.1:9091"
+whitelist = ["127.0.0.1/32"]
+minimal_runtime_enabled = false
+
+[server.conntrack_control]
+# The distroless image has no nftables/iptables binaries.
+inline_conntrack_control = false
+
+[[server.listeners]]
+ip = "0.0.0.0"
+port = {{ telemt.port }}
+transport = "mtproxy"
+proxy_protocol = false
+
+{% if telemt.web is defined %}
+[[server.listeners]]
+ip = "0.0.0.0"
+port = {{ telemt_web_port }}
+transport = "web"
+proxy_protocol = false
+reuse_allow = false
+web_client_ip_source = "x_forwarded_for"
+web_trusted_proxy_cidrs = {{ telemt.web.trusted_proxy_cidrs | to_json }}
+
+{% endif %}
+[censorship]
+tls_domain = {{ telemt.secret | telemt_sni | to_json }}
+mask = true
+mask_host = {{ telemt.secret | telemt_sni | to_json }}
+mask_port = 443
+unknown_sni_action = "mask"
+
+[access.users]
+{{ telemt_secret_name | to_json }} = {{ telemt.secret | telemt_key | to_json }}
+
+{% if telemt.socks | default('') %}
+[[upstreams]]
+type = "socks5"
+address = {{ telemt.socks | to_json }}
+ipv4 = true
+ipv6 = false
+{% else %}
+[[upstreams]]
+type = "direct"
+ipv4 = true
+ipv6 = false
+{% endif %}
+
+{% if telemt.web is defined %}
+[web]
+enabled = true
+carrier = {{ telemt.web.carrier | default('https') | to_json }}
+
+[[web.vhosts]]
+host = {{ telemt.web.host | to_json }}
+base_path = {{ telemt.web.base_path | to_json }}
+public_addr = {{ telemt.web.public_addr | default(ansible_host ~ ':443') | to_json }}
+
+[web.vhosts.decoy]
+mode = "static_directory"
+directory = {{ telemt_web_decoy_dir | to_json }}
+index = "index.html"
+
+[[web.vhosts.profiles]]
+user = {{ telemt_secret_name | to_json }}
+secret_mode = "plain"
+{% endif %}
