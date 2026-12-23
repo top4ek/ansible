@@ -18,6 +18,27 @@
   when: ansible_facts['service_mgr'] in ['openrc', 'rc']
   listen: "Restarting firewall rules"
 
+- name: Find AmneziaWG services after firewall reload
+  ansible.builtin.stat:
+    path: "/etc/init.d/awg-quick@{{ item }}"
+  loop: "{{ ((awg | default({}, true)).get('interfaces', {}) | default({}, true)).keys() | list }}"
+  register: network_awg_services
+  when: ansible_facts['service_mgr'] in ['openrc', 'rc']
+  listen: "Restarting firewall rules"
+
+- name: Restore AmneziaWG rules after firewall reload
+  ansible.builtin.service:
+    name: "awg-quick@{{ item.item }}"
+    state: restarted
+  loop: "{{ network_awg_services.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - ansible_facts['service_mgr'] in ['openrc', 'rc']
+    - item.stat.exists | default(false)
+  no_log: true
+  listen: "Restarting firewall rules"
+
 - name: Restarting network interfaces (NetworkManager reload)
   become: true
   ansible.builtin.command: nmcli connection reload
