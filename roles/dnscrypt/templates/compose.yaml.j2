@@ -1,12 +1,42 @@
+{% set cfg = dnscrypt_defaults | combine(dnscrypt | default({}), recursive=True) %}
+{% set dot_enabled = cfg.dot_host %}
 services:
   {{ dnscrypt_container_name }}:
     container_name: {{ dnscrypt_container_name }}
     image: "{{ dnscrypt_image }}"
     restart: unless-stopped
+{% if cfg.network_mode == 'host' %}
     network_mode: host
+{% else %}
+    networks:
+      - proxy
+{% endif %}
     userns_mode: keep-id
     user: "{{ admin_uid }}:{{ admin_gid }}"
     security_opt:
       - no-new-privileges:true
+{% if cfg.network_mode != 'host' and cfg.publish_ports | length > 0 %}
+    ports:
+{% for port in cfg.publish_ports %}
+      - "{{ port }}"
+{% endfor %}
+{% endif %}
+{% if cfg.network_mode != 'host' and dot_enabled %}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.tcp.routers.dnscrypt-dot.entrypoints=dot"
+      - "traefik.tcp.routers.dnscrypt-dot.rule=HostSNI(`{{ cfg.dot_host }}`)"
+      - "traefik.tcp.routers.dnscrypt-dot.tls=true"
+      - "traefik.tcp.routers.dnscrypt-dot.tls.certresolver=letsencrypt"
+      - "traefik.tcp.routers.dnscrypt-dot.tls.options=dot@file"
+      - "traefik.tcp.routers.dnscrypt-dot.service=dnscrypt-dot"
+      - "traefik.tcp.services.dnscrypt-dot.loadbalancer.server.port={{ cfg.listen_addresses[0].split(':')[-1] }}"
+{% endif %}
     volumes:
       - "{{ compose_project_dir }}/config:/config:rw,z"
+{% if cfg.network_mode != 'host' %}
+networks:
+  proxy:
+    external: true
+{% endif %}
