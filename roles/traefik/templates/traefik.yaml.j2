@@ -12,6 +12,9 @@ entryPoints:
           to: websecure
           scheme: https
           permanent: true
+{% if traefik_http_redirect_priority is not none %}
+          priority: {{ traefik_http_redirect_priority }}
+{% endif %}
 
   websecure:
     address: ":443"
@@ -45,7 +48,7 @@ providers:
     watch: true
 
 log:
-  level: DEBUG
+  level: "{{ traefik_log_level }}"
   filePath: /var/log/traefik.log
 
 certificatesResolvers:
