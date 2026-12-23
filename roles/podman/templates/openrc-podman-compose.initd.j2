@@ -11,7 +11,8 @@ COMPOSE_CMD="/usr/bin/podman-compose --in-pod=false -f $COMPOSE_FILE"
 
 depend() {
   need net cgroups
-{% if podman_required_mounts | default([]) | length > 0 %}
+{% if podman_required_mounts | default([]) or
+      mounts | default([]) | selectattr('fstype', 'in', ['nfs', 'nfs4']) | list %}
   need netmount
 {% endif %}
   use podman-api
@@ -24,7 +25,8 @@ run_compose() {
 
 check_required_mounts() {
 {% for mount_path in podman_required_mounts | default([]) %}
-  findmnt --mountpoint {{ mount_path | quote }} --types nfs,nfs4 || return 1
+  su -l "$ADMIN_USER" -c 'XDG_RUNTIME_DIR="$1" /usr/bin/podman unshare findmnt --mountpoint "$2" --types nfs,nfs4' \
+    sh "$XDG_RUNTIME_DIR" {{ mount_path | quote }} || return 1
 {% endfor %}
   return 0
 }

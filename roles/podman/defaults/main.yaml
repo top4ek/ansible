@@ -6,16 +6,8 @@ podman_rootless_environment:
   HOME: "/home/{{ admin_user }}"
   XDG_RUNTIME_DIR: "/run/user/{{ admin_uid }}"
 
+# Keep NFS definitions in the mounts role. On OpenRC, the API and Compose
+# services wait for netmount on hosts that define NFS; these per-project paths
+# are then checked from the rootless Podman mount namespace.
 podman_required_mounts: []
 registry_cache_client: false
-
-# Workaround for https://github.com/podman-container-tools/podman/issues/29909:
-# Docker clients (the Forgejo runner included) always send PidsLimit=0, meaning
-# unlimited. Podman before 6.1.4 turns that into a pids resource anyway, and
-# rootless podman under OpenRC has no cgroup delegation, so crun >= 1.31 refuses
-# to start the container ("cannot set limits without cgroups"). 6.1.4 drops an
-# unlimited pids limit when the cgroupfs manager cannot delegate it, so the
-# workaround turns itself off once that version is installed.
-podman_rootless_cgroups_workaround: false
-podman_rootless_cgroups: "{{ 'disabled' if podman_rootless_cgroups_workaround | bool
-  else 'enabled' }}"

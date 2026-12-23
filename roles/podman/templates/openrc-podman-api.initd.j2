@@ -16,6 +16,10 @@ supervise_daemon_args="--env HOME=/home/$admin_user --env XDG_RUNTIME_DIR=$runti
 
 depend() {
   need net cgroups
+{% if mounts | default([]) | selectattr('fstype', 'in', ['nfs', 'nfs4']) | list %}
+  # The rootless pause process must not retain a mount namespace created before NFS.
+  need netmount
+{% endif %}
 }
 
 start_pre() {

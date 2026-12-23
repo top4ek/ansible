@@ -7,10 +7,9 @@ runtime = "crun"
 driver="overlay"
 
 [containers]
-cgroups="{{ podman_cgroups_mode }}"
 log_driver="json-file"
 log_size_max=10485760
 
 [network]
 firewall_driver="nftables"
-rootless_port_forwarder="pasta"
+rootless_port_forwarder="rootlessport"
