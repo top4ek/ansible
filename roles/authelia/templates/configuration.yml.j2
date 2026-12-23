@@ -54,6 +54,12 @@ access_control:
 identity_validation:
   reset_password:
     jwt_secret: "{{ authelia.jwt_secret }}"
+{% if authelia.user_attributes | default({}) %}
+
+definitions:
+  user_attributes:
+{{ authelia.user_attributes | to_nice_yaml(indent=2) | indent(4, true) }}
+{% endif %}
 {% if authelia.oidc is defined %}
 
 identity_providers:
