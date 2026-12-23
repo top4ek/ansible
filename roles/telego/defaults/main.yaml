@@ -1,0 +1,21 @@
+---
+# telEgo plays the same role as mtg: one MTProto secret, one public port and an
+# optional upstream SOCKS5 route. Keep telego.secret in the legacy full
+# `ee`+key+hex(domain) form; the role splits it for [secrets] and [tls-fronting].
+telego_version: "latest"
+telego_container_name: telego
+telego_container_dir: "/home/{{ admin_user }}/containers/{{ telego_container_name }}"
+telego_secret_name: "telego"
+telego_log_level: "info"
+
+# Optional WEB settings live under `telego.web` in host_vars:
+#
+# telego:
+#   secret: "ee..."          # unchanged from mtg.secret
+#   port: 443                # unchanged from mtg.port
+#   socks: "10.0.0.1:1080"   # unchanged from mtg.socks
+#   web:
+#     host: example.org      # public TLS hostname already routed by Traefik
+#     base_path: telegram    # required; slash-separated segments without outer slashes
+#     carrier: https         # https (default) or websocket
+#     trusted_proxy_cidrs: ["10.89.0.2/32"]  # required: Traefik peer addresses on proxy

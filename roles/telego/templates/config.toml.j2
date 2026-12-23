@@ -1,0 +1,37 @@
+[general]
+bind-to = "0.0.0.0:{{ telego.port }}"
+log-level = {{ telego.log_level | default(telego_log_level) | to_json }}
+
+[secrets]
+# The secret keeps the legacy ee+key+hex(domain) form in host_vars. telEgo
+# stores only the 16-byte key; the domain moves to [tls-fronting] below.
+{{ telego_secret_name }} = {{ telego.secret | telego_key | to_json }}
+
+[tls-fronting]
+# Same SNI as the already-issued MTProto link, so old tg:// links keep working.
+mask-host = {{ telego.secret | telego_sni | to_json }}
+mask-port = 443
+
+# Keep the old mtg behaviour: direct DC connections (through [upstream].socks5
+# when set) and IPv4 only, without background Middle-End link setup.
+[middle-end]
+enabled = false
+
+[performance]
+prefer-ip = "only-ipv4"
+
+{% if telego.socks | default('') %}
+[upstream]
+socks5 = {{ telego.socks | to_json }}
+{% endif %}
+
+{% if telego.web is defined %}
+[web-proxy]
+enabled = true
+hostname = {{ telego.web.host | to_json }}
+carrier = {{ telego.web.carrier | default('https') | to_json }}
+bind-to = "0.0.0.0:8080"
+# Traefik forwards the complete prefix; it must not strip it.
+base-path = {{ telego.web.base_path | to_json }}
+trusted-proxy-cidrs = {{ telego.web.trusted_proxy_cidrs | to_json }}
+{% endif %}

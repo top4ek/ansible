@@ -1,0 +1,44 @@
+{% set use_traefik = host_roles is defined and 'traefik' in host_roles %}
+services:
+  {{ telego_container_name }}:
+    container_name: {{ telego_container_name }}
+    image: "docker.io/scratchnet/telego:{{ telego.version | default(telego_version) }}"
+    restart: unless-stopped
+    stop_grace_period: 30s
+    command: ["run", "-c", "/config.toml"]
+{% if use_traefik %}
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      # MTProto: TCP passthrough keyed on the SNI already embedded in the
+      # existing tg:// links. Traefik never terminates this TLS session.
+      - "traefik.tcp.routers.telego.entrypoints=websecure"
+      - 'traefik.tcp.routers.telego.rule=HostSNI(`{{ telego.secret | telego_sni }}`)'
+      - "traefik.tcp.routers.telego.tls.passthrough=true"
+      - "traefik.tcp.services.telego.loadbalancer.server.port={{ telego.port }}"
+{% if telego.web is defined %}
+      # WEB: the same public :443, a real certificate, and only the selected
+      # path prefix. Traefik forwards the complete path; telEgo handles the
+      # bridge endpoints under base_path and preserves the rest of the site.
+      - "traefik.http.routers.telego-web.entrypoints=websecure"
+      - 'traefik.http.routers.telego-web.rule=Host(`{{ telego.web.host }}`) && (Path(`/{{ telego.web.base_path }}`) || PathPrefix(`/{{ telego.web.base_path }}/`))'
+      - "traefik.http.routers.telego-web.tls=true"
+      - "traefik.http.routers.telego-web.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.telego-web.priority=1000"
+      - "traefik.http.routers.telego-web.service=telego-web"
+      - "traefik.http.services.telego-web.loadbalancer.server.port=8080"
+{% endif %}
+{% else %}
+    ports:
+      - "{{ telego.port }}:{{ telego.port }}"
+{% endif %}
+    volumes:
+      - "{{ compose_project_dir }}/config.toml:/config.toml:ro"
+      - "{{ compose_project_dir }}/state:/var/lib/telego"
+
+{% if use_traefik %}
+networks:
+  proxy:
+    external: true
+{% endif %}
