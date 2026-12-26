@@ -1,0 +1,31 @@
+---
+- name: Validate immich configuration
+  ansible.builtin.assert:
+    that:
+      - immich.database.password | default('') | length > 0
+      - "'valkey' in (host_roles | default([]))"
+      - (immich.host | default('') | length > 0) or ('traefik' not in (host_roles | default([])))
+    fail_msg: >-
+      immich.database.password must be set in host_vars, the valkey role must be
+      enabled on this host, and immich.host is required when traefik is enabled
+
+- name: Ensure immich container project directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop:
+    - "{{ immich_container_dir }}/library"
+    - "{{ immich_container_dir }}/postgres"
+    - "{{ immich_container_dir }}/ml-model-cache"
+    - "{{ immich_container_dir }}/ml-dotcache"
+    - "{{ immich_container_dir }}/ml-config"
+
+- name: Run container
+  ansible.builtin.include_role:
+    name: podman
+    tasks_from: container.yaml
+  vars:
+    container_name: "{{ immich_container_name }}"

@@ -1,0 +1,91 @@
+services:
+  immich-server:
+    container_name: immich_server
+    image: "{{ immich_server_image }}:{{ immich.version | default('release') }}"
+    restart: unless-stopped
+    userns_mode: keep-id
+    user: "{{ admin_uid }}:{{ admin_gid }}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    environment:
+      TZ: "{{ TIMEZONE }}"
+      DB_HOSTNAME: database
+      DB_USERNAME: "{{ immich.database.user }}"
+      DB_PASSWORD: "{{ immich.database.password }}"
+      DB_DATABASE_NAME: "{{ immich.database.name }}"
+      REDIS_HOSTNAME: "{{ immich_redis_host }}"
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: "{{ immich_redis_password }}"
+      REDIS_DBINDEX: "{{ immich.redis.db_index | default(0) }}"
+    volumes:
+      - "{{ compose_project_dir }}/library:/data:rw,z"
+      - "/etc/localtime:/etc/localtime:ro"
+    depends_on:
+      - database
+    networks:
+      - default
+      - valkey
+{% if host_roles is defined and 'traefik' in host_roles %}
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.immich.rule=Host(`{{ immich.host }}`)"
+      - "traefik.http.routers.immich.entrypoints=websecure"
+      - "traefik.http.routers.immich.tls=true"
+      - "traefik.http.routers.immich.tls.certresolver=letsencrypt"
+      - "traefik.http.services.immich.loadbalancer.server.port=2283"
+{% else %}
+    ports:
+      - "{{ immich.port | default(2283) }}:2283"
+{% endif %}
+
+  immich-machine-learning:
+    container_name: immich_machine_learning
+    image: "{{ immich_machine_learning_image }}:{{ immich.version | default('release') }}"
+    restart: unless-stopped
+    userns_mode: keep-id
+    user: "{{ admin_uid }}:{{ admin_gid }}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    environment:
+      TZ: "{{ TIMEZONE }}"
+    volumes:
+      - "{{ compose_project_dir }}/ml-model-cache:/cache:rw,z"
+      - "{{ compose_project_dir }}/ml-dotcache:/.cache:rw,z"
+      - "{{ compose_project_dir }}/ml-config:/.config:rw,z"
+    networks:
+      - default
+
+  database:
+    container_name: immich_postgres
+    image: "{{ immich_postgres_image }}"
+    restart: unless-stopped
+    userns_mode: keep-id
+    user: "{{ admin_uid }}:{{ admin_gid }}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    environment:
+      POSTGRES_USER: "{{ immich.database.user }}"
+      POSTGRES_PASSWORD: "{{ immich.database.password }}"
+      POSTGRES_DB: "{{ immich.database.name }}"
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - "{{ compose_project_dir }}/postgres:/var/lib/postgresql/data:rw,z"
+    shm_size: 128mb
+    networks:
+      - default
+
+networks:
+  valkey:
+    external: true
+{% if host_roles is defined and 'traefik' in host_roles %}
+  proxy:
+    external: true
+{% endif %}

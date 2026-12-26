@@ -1,0 +1,33 @@
+---
+immich_container_name: "immich"
+immich_container_dir: "/home/{{ admin_user }}/containers/{{ immich_container_name }}"
+
+immich_server_image: "ghcr.io/immich-app/immich-server"
+immich_machine_learning_image: "ghcr.io/immich-app/immich-machine-learning"
+immich_postgres_image: "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0"
+
+# The valkey role is included dynamically, so its defaults are not guaranteed to be
+# in scope here. Fall back to the values roles/valkey/defaults/main.yaml ships with;
+# host_vars overrides are picked up either way.
+immich_redis_host: "{{ valkey_container_name | default('valkey') }}"
+immich_redis_password: "{{ valkey_password | default('') }}"
+
+# Example host_vars:
+#   immich:
+#     version: v3                     # immich-server / immich-machine-learning tag
+#     host: immich.home.aleschenko.ru # required when traefik runs on the host
+#     port: 2283                      # published only when traefik is absent
+#     redis:
+#       db_index: 0                   # valkey is shared; shizoid uses db 1 and 2 on max
+#     database:
+#       user: postgres
+#       name: immich
+#       password: "..."
+immich:
+  version: release
+  port: 2283
+  redis:
+    db_index: 0
+  database:
+    user: postgres
+    name: immich
