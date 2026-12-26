@@ -1,0 +1,31 @@
+services:
+  {{ headscale_container_name }}:
+    container_name: {{ headscale_container_name }}
+    image: "{{ headscale_image }}:{{ headscale.version | default('stable') }}"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - "/var/run/headscale:rw,mode=1777"
+    userns_mode: keep-id
+    user: "{{ admin_uid }}:{{ admin_gid }}"
+    command:
+      - serve
+    ports:
+      - "{{ headscale_stun_port }}:{{ headscale_stun_port }}/udp"
+    networks:
+      - proxy
+    volumes:
+      - "{{ compose_project_dir }}/config/config.yaml:/etc/headscale/config.yaml:ro"
+      - "{{ compose_project_dir }}/config/policy.hujson:/etc/headscale/policy.hujson:ro"
+      - "{{ compose_project_dir }}/lib:/var/lib/headscale"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.headscale.rule=Host(`{{ headscale.host }}`)"
+      - "traefik.http.routers.headscale.entrypoints=websecure"
+      - "traefik.http.routers.headscale.tls=true"
+      - "traefik.http.routers.headscale.tls.certresolver=letsencrypt"
+      - "traefik.http.services.headscale.loadbalancer.server.port=8080"
+
+networks:
+  proxy:
+    external: true

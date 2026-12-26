@@ -1,0 +1,48 @@
+---
+headscale_container_name: "headscale"
+headscale_container_dir: "/home/{{ admin_user }}/containers/{{ headscale_container_name }}"
+headscale_image: "ghcr.io/juanfont/headscale"
+headscale_stun_port: 3479
+
+headscale_trusted_proxies:
+  - "10.89.0.0/24"
+
+headscale_cli_cmd:
+  - /usr/bin/podman
+  - exec
+  - "{{ headscale_container_name }}"
+  - /ko-app/headscale
+
+headscale_preauth_key_expiration: "24h"
+
+headscale_dns:
+  magic_dns: false
+  override_local_dns: false
+  nameservers:
+    global: []
+    split: {}
+  search_domains: []
+  extra_records: []
+
+# headscale:
+#   version: stable            # тег ghcr.io/juanfont/headscale
+#   host: hs.example.com       # server_url; наружу публикуется через traefik
+#   users: [alice, bob]        # обязательный непустой список пользователей: недостающие создаются,
+#                              # лишние удаляются вместе со своими узлами; у пользователя без
+#                              # зарегистрированного узла создаётся preauth key и показывается
+#                              # в выводе плейбука (срок жизни headscale_preauth_key_expiration)
+#   acl:                       # политика целиком, рендерится в policy.hujson
+#     acls:
+#       - action: accept
+#         src: ["*"]
+#         dst: ["*:*"]
+#   dns:                       # DNS; отсутствующие поля берутся из headscale_dns
+#     nameservers:
+#       split:
+#         home.example.com:
+#           - 192.168.1.10
+#   routes:                    # given_name узла -> одобренные префиксы;
+#     router-home:             # список для перечисленного узла приводится к указанному
+#       - 192.168.1.0/24       # (лишние маршруты отключаются); неизвестный узел - ошибка
+#   trusted_proxies:           # необязательно; переопределяет headscale_trusted_proxies
+#     - 10.89.0.0/24

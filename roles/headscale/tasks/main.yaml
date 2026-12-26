@@ -1,0 +1,246 @@
+---
+- name: Validate headscale configuration
+  ansible.builtin.assert:
+    that:
+      - headscale.host | default('') | length > 0
+      - "'traefik' in (host_roles | default([]))"
+      - headscale.acl | default(none) is mapping
+      - (headscale.users | default([])) is sequence
+      - (headscale.users | default([])) is not string
+      - (headscale.users | default([]) | length) > 0
+      - (headscale.dns | default({})) is mapping
+      - headscale.routes | default({}) is mapping
+    fail_msg: >-
+      headscale.host, headscale.acl and traefik must be configured; headscale.users
+      must be a non-empty list, headscale.dns must be a mapping and headscale.routes
+      a mapping of node name to prefix list
+
+- name: Ensure headscale container project directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop:
+    - "{{ headscale_container_dir }}"
+    - "{{ headscale_container_dir }}/config"
+    - "{{ headscale_container_dir }}/lib"
+
+- name: Render headscale configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ headscale_container_dir }}/config/config.yaml"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+  register: headscale_config
+
+- name: Render headscale ACL policy
+  ansible.builtin.copy:
+    content: "{{ headscale.acl | to_nice_json(indent=2) }}\n"
+    dest: "{{ headscale_container_dir }}/config/policy.hujson"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+  register: headscale_policy
+
+- name: Run container
+  ansible.builtin.include_role:
+    name: podman
+    tasks_from: container.yaml
+  vars:
+    container_name: "{{ headscale_container_name }}" # noqa var-naming[no-role-prefix] -- shared podman role interface
+    podman_recreate: "{{ headscale_config is changed or headscale_policy is changed }}"
+
+- name: Reconcile headscale users and routes
+  when: not ansible_check_mode
+  become: true
+  become_user: "{{ admin_user }}"
+  environment: "{{ podman_rootless_environment }}"
+  block:
+    - name: List headscale users
+      ansible.builtin.command:
+        argv: "{{ headscale_cli_cmd + ['users', 'list', '--output', 'json'] }}"
+      register: headscale_users_list
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: headscale_users_list.rc == 0
+
+    - name: Parse headscale users
+      ansible.builtin.set_fact:
+        headscale_desired_users: "{{ headscale.users | default([]) | map('string') | unique | sort }}"
+        headscale_existing_users: "{{ (headscale_users_list.stdout | from_json) or [] }}"
+
+    - name: Compute headscale user changes
+      ansible.builtin.set_fact:
+        headscale_existing_user_names: "{{ headscale_existing_users | map(attribute='name') | list }}"
+        headscale_missing_users: >-
+          {{ headscale_desired_users
+             | difference(headscale_existing_users | map(attribute='name') | list) }}
+        headscale_extra_users: >-
+          {{ (headscale_existing_users | map(attribute='name') | list)
+             | difference(headscale_desired_users) }}
+
+    - name: Create missing headscale users
+      ansible.builtin.command:
+        argv: "{{ headscale_cli_cmd + ['--force', 'users', 'create', item] }}"
+      loop: "{{ headscale_missing_users }}"
+      changed_when: true
+
+    - name: List headscale nodes before pruning users
+      ansible.builtin.command:
+        argv: "{{ headscale_cli_cmd + ['-o', 'json', 'nodes', 'list'] }}"
+      register: headscale_nodes_before_list
+      changed_when: false
+
+    - name: Parse headscale nodes before pruning users
+      ansible.builtin.set_fact:
+        headscale_nodes_before: >-
+          {{ (headscale_nodes_before_list.stdout | from_json)
+             if (headscale_nodes_before_list.stdout | trim | length > 0) else [] }}
+
+    - name: Delete nodes owned by undeclared headscale users
+      ansible.builtin.command:
+        argv: "{{ headscale_cli_cmd + ['--force', 'nodes', 'delete', '--identifier', item.id | string] }}"
+      loop: "{{ headscale_nodes_before }}"
+      loop_control:
+        label: "{{ item.given_name | default(item.id) }}"
+      when:
+        - item.user is defined
+        - item.user.name is defined
+        - item.user.name in headscale_extra_users
+      changed_when: true
+
+    - name: Destroy undeclared headscale users
+      ansible.builtin.command:
+        argv: "{{ headscale_cli_cmd + ['--force', 'users', 'destroy', '--identifier', item.id | string] }}"
+      loop: "{{ headscale_existing_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name in headscale_extra_users
+      changed_when: true
+
+    - name: Refresh headscale users
+      ansible.builtin.command:
+        argv: "{{ headscale_cli_cmd + ['-o', 'json', 'users', 'list'] }}"
+      register: headscale_users_refreshed
+      changed_when: false
+
+    - name: Build map of current headscale users
+      ansible.builtin.set_fact:
+        headscale_users_by_name: >-
+          {{ (headscale_users_refreshed.stdout | from_json)
+             | items2dict(key_name='name', value_name='id') }}
+
+    - name: List headscale nodes
+      ansible.builtin.command:
+        argv: "{{ headscale_cli_cmd + ['-o', 'json', 'nodes', 'list'] }}"
+      register: headscale_nodes_list
+      changed_when: false
+
+    - name: Parse headscale nodes
+      ansible.builtin.set_fact:
+        headscale_nodes: >-
+          {{ (headscale_nodes_list.stdout | from_json)
+             if (headscale_nodes_list.stdout | trim | length > 0) else [] }}
+
+    - name: Initialize registered node map
+      ansible.builtin.set_fact:
+        headscale_nodes_by_name: {}
+        headscale_registered_users: []
+
+    - name: Build map of registered headscale nodes
+      ansible.builtin.set_fact:
+        headscale_nodes_by_name: "{{ headscale_nodes_by_name | combine({item.given_name: item}) }}"
+      loop: "{{ headscale_nodes }}"
+      loop_control:
+        label: "{{ item.given_name }}"
+
+    - name: Collect registered headscale users
+      ansible.builtin.set_fact:
+        headscale_registered_users: >-
+          {{ (headscale_registered_users | default([])) + [item.user.name] }}
+      loop: "{{ headscale_nodes }}"
+      loop_control:
+        label: "{{ item.given_name }}"
+      when:
+        - item.user is defined
+        - item.user.name is defined
+
+    - name: Normalize registered headscale users
+      ansible.builtin.set_fact:
+        headscale_registered_users: "{{ headscale_registered_users | default([]) | unique | sort }}"
+
+    - name: Compute unregistered headscale users
+      ansible.builtin.set_fact:
+        headscale_unregistered_users: "{{ headscale_desired_users | difference(headscale_registered_users) }}"
+
+    - name: Report registered headscale users
+      ansible.builtin.debug:
+        msg: "Registered headscale users: {{ headscale_registered_users | join(', ') }}"
+
+    - name: Report unregistered headscale users
+      ansible.builtin.debug:
+        msg: "Not registered yet: {{ headscale_unregistered_users | join(', ') }}"
+      when: headscale_unregistered_users | length > 0
+
+    - name: Generate preauth keys for unregistered headscale users
+      ansible.builtin.command:
+        argv: >-
+          {{ headscale_cli_cmd + ['-o', 'json', 'preauthkeys', 'create',
+             '--user', headscale_users_by_name[item] | string,
+             '--expiration', headscale_preauth_key_expiration] }}
+      loop: "{{ headscale_unregistered_users }}"
+      loop_control:
+        label: "{{ item }}"
+      register: headscale_new_keys
+      changed_when: true
+
+    - name: Initialize preauth key messages
+      ansible.builtin.set_fact:
+        headscale_preauth_key_messages: []
+
+    - name: Build preauth key messages
+      ansible.builtin.set_fact:
+        headscale_preauth_key_messages: >-
+          {{ (headscale_preauth_key_messages | default([]))
+             + ["Headscale user '" ~ item.item ~ "' is not registered yet. "
+                ~ "Preauth key (TTL " ~ headscale_preauth_key_expiration ~ "): "
+                ~ (item.stdout | from_json).key] }}
+      loop: "{{ headscale_new_keys.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stdout is defined and item.stdout | length > 0
+
+    - name: Show preauth keys for unregistered headscale users
+      ansible.builtin.debug:
+        msg: "{{ headscale_preauth_key_messages }}"
+      when: headscale_preauth_key_messages | length > 0
+
+    - name: Validate declared headscale route nodes are registered
+      ansible.builtin.assert:
+        that:
+          - item.key in (headscale_nodes_by_name | default({}))
+        fail_msg: >-
+          Headscale node '{{ item.key }}' from headscale.routes is not registered yet.
+          Connect the router or fix the node given_name, then re-run the role
+      loop: "{{ headscale.routes | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Reconcile approved routes on headscale nodes
+      ansible.builtin.command:
+        argv: >-
+          {{ headscale_cli_cmd + ['nodes', 'approve-routes',
+             '--identifier', headscale_nodes_by_name[item.key].id | string,
+             '--routes', (item.value | map('string') | unique | sort | join(','))] }}
+      loop: "{{ headscale.routes | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: >-
+        (headscale_nodes_by_name[item.key].approved_routes | default([]) | map('string') | unique | sort)
+        !=
+        (item.value | map('string') | unique | sort)
+      changed_when: true
