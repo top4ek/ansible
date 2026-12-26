@@ -25,6 +25,7 @@ services:
       - WAKAPI_MAIL_SMTP_TLS={{ wakapi.email.tls }}
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
       - "traefik.http.routers.wakapi.rule=Host(`{{ wakapi.public_url | regex_replace('^https?://', '') | regex_replace('/.*$', '') }}`)"
       - "traefik.http.routers.wakapi.entrypoints=websecure"
       - "traefik.http.routers.wakapi.tls=true"
