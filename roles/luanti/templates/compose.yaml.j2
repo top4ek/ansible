@@ -15,7 +15,7 @@ services:
 
   luanti-map:
     container_name: luanti-map
-    image: "ghcr.io/minetest-mapserver/mapserver:latest"
+    image: "ghcr.io/minetest-mapserver/mapserver:{{ luanti_map.version | default('latest') }}"
     restart: unless-stopped
     userns_mode: keep-id
     user: "{{ admin_uid }}:{{ admin_gid }}"
