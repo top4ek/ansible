@@ -1,0 +1,20 @@
+---
+qbittorrent_container_name: qbittorrent
+qbittorrent_container_dir: "/home/{{ admin_user }}/containers/{{ qbittorrent_container_name }}"
+qbittorrent_image: qbittorrentofficial/qbittorrent-nox
+qbittorrent_version: latest
+qbittorrent_webui_port: 8080
+qbittorrent_torrenting_port: 6881
+qbittorrent_legal_notice: confirm
+qbittorrent_auth_middleware: "authelia@docker"
+qbittorrent_traefik_dynamic_dir: "/home/{{ admin_user }}/containers/traefik/dynamic"
+
+# qbittorrent:
+#   host: qbittorrent.example.invalid  # required when traefik is enabled
+#   mount_path: /mnt         # NFS mount or parent of managed NFS mounts, writable by admin_user
+#   download_path: /mnt          # optional container mount path
+#   auth:
+#     provider: authelia               # browser SSO; requires qBittorrent >= 5.2
+#     username: sso_proxy              # internal WebUI account, not an LDAP user
+#     password: ...                    # random secret; inventory only
+#     password_pbkdf2: ...             # base64(salt):base64(PBKDF2-SHA512, 100000, 64 bytes)

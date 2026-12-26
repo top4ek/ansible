@@ -1,0 +1,44 @@
+---
+- name: Validate qBittorrent SSO configuration
+  ansible.builtin.assert:
+    that:
+      - "'traefik' in host_roles"
+      - qbittorrent.auth.username | default('') | length > 0
+      - qbittorrent.auth.password | default('') | length >= 32
+      - qbittorrent.auth.password_pbkdf2 | default('') | length > 0
+    fail_msg: "qBittorrent Authelia SSO requires Traefik and internal username, password and password_pbkdf2"
+  when: (qbittorrent.auth | default({})).get('provider', '') == 'authelia'
+
+- name: Select managed qBittorrent storage mounts
+  ansible.builtin.set_fact:
+    qbittorrent_storage_mounts: >-
+      {{ mounts | default([])
+          | selectattr('path', 'match', '^' ~ (qbittorrent.mount_path | regex_escape) ~ '(/|$)')
+          | map(attribute='path') | list }}
+
+- name: Validate managed qBittorrent storage mounts
+  ansible.builtin.assert:
+    that:
+      - qbittorrent_storage_mounts | length > 0
+    fail_msg: "mounts must define NFS storage at or below {{ qbittorrent.mount_path }}"
+
+- name: Ensure qBittorrent configuration directory exists
+  ansible.builtin.file:
+    path: "{{ qbittorrent_container_dir }}/config"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+
+- name: Run qBittorrent container
+  ansible.builtin.include_role:
+    name: podman
+    tasks_from: container.yaml
+  vars:
+    container_name: "{{ qbittorrent_container_name }}"
+    compose_project_dir: "{{ qbittorrent_container_dir }}"
+    podman_required_mounts: "{{ qbittorrent_storage_mounts }}"
+
+- name: Configure qBittorrent browser SSO
+  ansible.builtin.include_tasks: sso.yaml
+  when: (qbittorrent.auth | default({})).get('provider', '') == 'authelia'

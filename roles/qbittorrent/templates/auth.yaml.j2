@@ -1,0 +1,6 @@
+http:
+  middlewares:
+    qbittorrent-backend-auth:
+      headers:
+        customRequestHeaders:
+          Authorization: "Basic {{ (qbittorrent.auth.username ~ ':' ~ qbittorrent.auth.password) | b64encode }}"

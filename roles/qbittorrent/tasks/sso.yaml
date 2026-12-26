@@ -1,0 +1,86 @@
+---
+- name: Read qBittorrent version
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    HOME: "/home/{{ admin_user }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ admin_uid }}"
+  ansible.builtin.command:
+    argv: [podman, exec, -e, HOME=/tmp, "{{ qbittorrent_container_name }}", qbittorrent-nox, --version]
+  register: qbittorrent_running_version
+  changed_when: false
+  check_mode: false
+
+- name: Validate qBittorrent Basic Auth support
+  ansible.builtin.assert:
+    that:
+      - (qbittorrent_running_version.stdout | regex_search('[0-9]+\.[0-9]+\.[0-9]+')) is version('5.2.0', '>=')
+    fail_msg: "qBittorrent browser SSO requires version 5.2.0 or newer"
+
+- name: Define managed qBittorrent WebUI settings
+  ansible.builtin.set_fact:
+    qbittorrent_sso_settings:
+      - 'WebUI\Username={{ qbittorrent.auth.username }}'
+      - 'WebUI\Password_PBKDF2="@ByteArray({{ qbittorrent.auth.password_pbkdf2 }})"'
+      - 'WebUI\LocalHostAuth=true'
+      - 'WebUI\AuthSubnetWhitelistEnabled=false'
+
+- name: Check qBittorrent WebUI settings
+  ansible.builtin.lineinfile:
+    path: "{{ qbittorrent_container_dir }}/config/qBittorrent/config/qBittorrent.conf"
+    regexp: "^{{ item.split('=')[0] | regex_escape }}="
+    line: "{{ item }}"
+    insertafter: '^\[Preferences\]$'
+  loop: "{{ qbittorrent_sso_settings }}"
+  check_mode: true
+  register: qbittorrent_sso_probe
+
+- name: Apply qBittorrent WebUI settings
+  when: qbittorrent_sso_probe is changed and not ansible_check_mode
+  block:
+    - name: Stop qBittorrent before updating credentials
+      become: true
+      become_user: "{{ admin_user }}"
+      environment:
+        HOME: "/home/{{ admin_user }}"
+        XDG_RUNTIME_DIR: "/run/user/{{ admin_uid }}"
+      ansible.builtin.command:
+        argv: [podman, stop, --time, "1800", "{{ qbittorrent_container_name }}"]
+      changed_when: true
+
+    - name: Save qBittorrent configuration backup
+      ansible.builtin.copy:
+        src: "{{ qbittorrent_container_dir }}/config/qBittorrent/config/qBittorrent.conf"
+        dest: "{{ qbittorrent_container_dir }}/config/qBittorrent/config/qBittorrent.conf.before-sso"
+        remote_src: true
+        force: false
+        owner: "{{ admin_user }}"
+        group: "{{ admin_user }}"
+        mode: "0600"
+
+    - name: Set qBittorrent WebUI credentials and require authentication
+      ansible.builtin.lineinfile:
+        path: "{{ qbittorrent_container_dir }}/config/qBittorrent/config/qBittorrent.conf"
+        regexp: "^{{ item.split('=')[0] | regex_escape }}="
+        line: "{{ item }}"
+        insertafter: '^\[Preferences\]$'
+        mode: "0600"
+      loop: "{{ qbittorrent_sso_settings }}"
+  always:
+    - name: Start qBittorrent after updating credentials
+      become: true
+      become_user: "{{ admin_user }}"
+      environment:
+        HOME: "/home/{{ admin_user }}"
+        XDG_RUNTIME_DIR: "/run/user/{{ admin_uid }}"
+      ansible.builtin.command:
+        argv: [podman, start, "{{ qbittorrent_container_name }}"]
+      changed_when: true
+
+- name: Render qBittorrent internal authentication middleware
+  ansible.builtin.template:
+    src: auth.yaml.j2
+    dest: "{{ qbittorrent_traefik_dynamic_dir }}/qbittorrent-auth.yaml"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"

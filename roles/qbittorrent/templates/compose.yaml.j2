@@ -1,0 +1,48 @@
+services:
+  {{ qbittorrent_container_name }}:
+    container_name: {{ qbittorrent_container_name }}
+    image: "{{ qbittorrent_image }}:{{ qbittorrent_version }}"
+    restart: unless-stopped
+    userns_mode: keep-id
+    user: "{{ admin_uid }}:{{ admin_gid }}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    environment:
+      QBT_LEGAL_NOTICE: "{{ qbittorrent_legal_notice }}"
+      QBT_VERSION: "{{ qbittorrent_version }}"
+      QBT_TORRENTING_PORT: "{{ qbittorrent_torrenting_port }}"
+      QBT_WEBUI_PORT: "{{ qbittorrent_webui_port }}"
+      TZ: "{{ TIMEZONE }}"
+    volumes:
+      - "{{ qbittorrent_container_dir }}/config:/config:rw"
+      - "{{ qbittorrent.mount_path }}:{{ qbittorrent.download_path | default('/mnt') }}:rw"
+      - "/etc/localtime:/etc/localtime:ro"
+    ports:
+      - "{{ qbittorrent_torrenting_port }}:{{ qbittorrent_torrenting_port }}"
+      - "{{ qbittorrent_torrenting_port }}:{{ qbittorrent_torrenting_port }}/udp"
+      # Loopback-only WebUI access; Traefik remains the external WebUI path.
+      - "127.0.0.1:{{ qbittorrent_webui_port }}:{{ qbittorrent_webui_port }}"
+    stop_grace_period: 30m
+{% if host_roles is defined and 'traefik' in host_roles %}
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.qbittorrent.rule=Host(`{{ qbittorrent.host }}`)"
+      - "traefik.http.routers.qbittorrent.entrypoints=websecure"
+      - "traefik.http.routers.qbittorrent.tls=true"
+      - "traefik.http.routers.qbittorrent.tls.certresolver=letsencrypt"
+{% if qbittorrent.auth is defined and qbittorrent.auth.provider == 'authelia' %}
+      - "traefik.http.routers.qbittorrent.middlewares={{ qbittorrent_auth_middleware }},qbittorrent-backend-auth@file"
+{% endif %}
+      - "traefik.http.services.qbittorrent.loadbalancer.server.port={{ qbittorrent_webui_port }}"
+{% endif %}
+
+{% if host_roles is defined and 'traefik' in host_roles %}
+networks:
+  proxy:
+    external: true
+{% endif %}
