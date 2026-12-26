@@ -22,7 +22,6 @@ services:
     container_name: matrix-element
     image: docker.io/vectorim/element-web:v1.11.96
     restart: unless-stopped
-    userns_mode: keep-id
     networks:
       - proxy
     environment:

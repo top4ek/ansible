@@ -1,6 +1,10 @@
 port: 7880
 room:
   auto_create: false
+webhook:
+  api_key: "{{ matrix.livekit_api_key }}"
+  urls:
+    - http://matrix-lk-jwt-service:8089/sfu_webhook
 rtc:
   udp_port: 7882
   tcp_port: 7881

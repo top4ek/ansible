@@ -6,6 +6,11 @@ experimental_features:
   msc4143_enabled: true
   msc3266_enabled: true
   msc4222_enabled: true
+  msc4502_enabled: true
+  msc4512_enabled: true
+
+app_service_config_files:
+  - /data/lk-jwt-registration.yaml
 
 listeners:
   - port: 8008
@@ -59,10 +64,13 @@ extra_well_known_client_content:
 
 matrix_rtc:
   transports:
-    - type: "livekit"
+    - type: "m.livekit"
+      url: "{{ matrix.livekit_wss_url }}"
       livekit_service_url: "{{ matrix.public_baseurl }}/livekit/jwt"
     - type: "livekit"
-      livekit_service_url: "{{ matrix.public_baseurl }}"
+      url: "{{ matrix.livekit_wss_url }}"
+      livekit_service_url: "{{ matrix.public_baseurl }}/livekit/jwt"
+  advertise_msc4195_stable: true
 
 modules:
   - module: room_restriction.RoomCreationRestriction

@@ -1,0 +1,13 @@
+id: lk-jwt-service
+as_token: "{{ matrix.livekit_as_token }}"
+hs_token: "{{ matrix.livekit_hs_token }}"
+sender_localpart: _lk_jwt_service
+namespaces:
+  users:
+    - exclusive: false
+      regex: ".*"
+url: null
+io.element.msc4502.scopes:
+  - "urn:matrix:client:io.element.msc4502:rooms:is_joined"
+io.element.msc4512.proxy_prefix: "rtc/livekit"
+io.element.msc4512.proxy_url: "http://matrix-lk-jwt-service:8089"

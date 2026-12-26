@@ -1,7 +1,7 @@
 services:
   matrix:
     container_name: matrix
-    image: docker.io/matrixdotorg/synapse:v1.152.0
+    image: docker.io/matrixdotorg/synapse:v1.167.1
     restart: unless-stopped
     userns_mode: keep-id
     user: "{{ admin_uid }}:{{ admin_gid }}"
@@ -16,6 +16,7 @@ services:
       - ./modules:/opt/synapse-modules:ro
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
       - "traefik.http.routers.matrix.rule=Host(`{{ matrix.server_name }}`) && (PathPrefix(`/_matrix`) || PathPrefix(`/_synapse`) || PathPrefix(`/.well-known/matrix`))"
       - "traefik.http.routers.matrix.entrypoints=websecure"
       - "traefik.http.routers.matrix.tls=true"
@@ -28,9 +29,10 @@ services:
 
   lk-jwt-service:
     container_name: matrix-lk-jwt-service
-    image: ghcr.io/element-hq/lk-jwt-service:latest
+    image: ghcr.io/element-hq/lk-jwt-service:0.11.0
     restart: unless-stopped
     userns_mode: keep-id
+    user: "{{ admin_uid }}:{{ admin_gid }}"
     networks:
       - proxy
     environment:
@@ -38,7 +40,11 @@ services:
       LIVEKIT_KEY: "{{ matrix.livekit_api_key }}"
       LIVEKIT_SECRET: "{{ matrix.livekit_api_secret }}"
       LIVEKIT_JWT_BIND: ":8089"
-      LIVEKIT_FULL_ACCESS_HOMESERVERS: "{{ matrix.server_name }}"
+      LIVEKIT_HS_SERVER_NAME: "{{ matrix.server_name }}"
+      LIVEKIT_AS_REGISTRATION_FILE: /run/secrets/lk-jwt-registration.yaml
+      LIVEKIT_CS_API_URL_OVERRIDES: "{{ matrix.server_name }}=http://matrix:8008"
+    volumes:
+      - ./data/lk-jwt-registration.yaml:/run/secrets/lk-jwt-registration.yaml:ro
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.matrix-lk-jwt.rule=Host(`{{ matrix.server_name }}`) && (PathPrefix(`/livekit/jwt/`) || PathPrefix(`/sfu`))"

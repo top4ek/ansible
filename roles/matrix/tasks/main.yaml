@@ -13,6 +13,15 @@
     - "{{ matrix_container_dir }}/data/uploads"
     - "{{ matrix_container_dir }}/modules"
 
+- name: Render LiveKit application service registration
+  ansible.builtin.template:
+    src: lk-jwt-registration.yaml.j2
+    dest: "{{ matrix_container_dir }}/data/lk-jwt-registration.yaml"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+  register: matrix_jwt_registration
+
 - name: Render homeserver.yaml
   ansible.builtin.template:
     src: homeserver.yaml.j2
@@ -46,4 +55,4 @@
     tasks_from: container.yaml
   vars:
     container_name: "{{ matrix_container_name }}"
-    podman_recreate: "{{ (matrix_homeserver is changed) or (matrix_module is changed) or (matrix_livekit is changed) }}"
+    podman_recreate: "{{ (matrix_homeserver is changed) or (matrix_module is changed) or (matrix_livekit is changed) or (matrix_jwt_registration is changed) }}"
