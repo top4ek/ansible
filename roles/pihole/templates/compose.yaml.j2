@@ -18,6 +18,10 @@ services:
       FTLCONF_webserver_port: '80'
       FTLCONF_webserver_api_password: '{{ pihole.webpassword }}'
       FTLCONF_dhcp_active: '{{ pihole.dhcp_active }}'
+      FTLCONF_dns_listeningMode: '{{ pihole.listening_mode }}'
+{% if pihole.dns_interface | default('') | length > 0 %}
+      FTLCONF_dns_interface: '{{ pihole.dns_interface }}'
+{% endif %}
 {% if pihole.upstreams is defined and pihole.upstreams | length > 0 %}
       FTLCONF_dns_upstreams: |-
         {{ pihole.upstreams | join('\n        ') }}

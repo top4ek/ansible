@@ -16,6 +16,8 @@ pihole:
   dhcp_active: "false"
   upstreams: []
   dnsmasq_lines: []
+  listening_mode: LOCAL
+  dns_interface: ""
   host_network: true
   hosts: []
   nebula_sync:
