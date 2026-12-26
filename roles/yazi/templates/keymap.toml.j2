@@ -1,0 +1,15 @@
+# Управляется Ansible (roles/yazi), локальные правки перезаписываются.
+
+# Плагин chmod меняет права у выделенных файлов, а без выделения - у файла под
+# курсором. Сочетание c m свободно: в пресете заняты c c/c C/c d/c D/c f/c n.
+[[mgr.prepend_keymap]]
+on = [ "c", "m" ]
+run = "plugin chmod"
+desc = "Chmod on selected files"
+
+# Плагин mount: список разделов, внутри m/u/e - монтирование, размонтирование и
+# извлечение. Одиночная M в пресете свободна (m s/m p/... - префикс linemode).
+[[mgr.prepend_keymap]]
+on = "M"
+run = "plugin mount"
+desc = "Mount manager"

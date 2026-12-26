@@ -1,0 +1,85 @@
+---
+- name: Install yazi and the preview helpers
+  become: true
+  ansible.builtin.package:
+    state: present
+    name: "{{ yazi_packages }}"
+
+- name: Ensure the yazi configuration directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop:
+    - "{{ yazi_config_dir }}"
+    - "{{ yazi_config_dir }}/plugins"
+
+- name: List installed yazi packages
+  become: true
+  become_user: "{{ admin_user }}"
+  ansible.builtin.command:
+    argv: [ya, pkg, list]
+  environment:
+    HOME: "/home/{{ admin_user }}"
+    XDG_CONFIG_HOME: "{{ yazi_config_dir | dirname }}"
+  register: yazi_installed_packages
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Install yazi plugins
+  become: true
+  become_user: "{{ admin_user }}"
+  ansible.builtin.command:
+    argv: [ya, pkg, add, "{{ item }}"]
+  environment:
+    HOME: "/home/{{ admin_user }}"
+    XDG_CONFIG_HOME: "{{ yazi_config_dir | dirname }}"
+  loop: "{{ yazi_plugins }}"
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - yazi_installed_packages.stdout is not search('(?m)^\s*' ~ (item | regex_escape) ~ '\s+\(')
+
+- name: Render the yazi configuration
+  ansible.builtin.template:
+    src: yazi.toml.j2
+    dest: "{{ yazi_config_dir }}/yazi.toml"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+
+- name: Render the yazi keymap
+  ansible.builtin.template:
+    src: keymap.toml.j2
+    dest: "{{ yazi_config_dir }}/keymap.toml"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+
+- name: Render the yazi init script
+  ansible.builtin.template:
+    src: init.lua.j2
+    dest: "{{ yazi_config_dir }}/init.lua"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+
+- name: Install the Catppuccin Mocha theme
+  become: true
+  become_user: "{{ admin_user }}"
+  ansible.builtin.get_url:
+    url: "{{ yazi_theme_url }}"
+    dest: "{{ yazi_config_dir }}/theme.toml"
+    checksum: "{{ yazi_theme_checksum }}"
+    mode: "0644"
+
+- name: Install the Catppuccin tmTheme for code preview
+  become: true
+  become_user: "{{ admin_user }}"
+  ansible.builtin.get_url:
+    url: "{{ yazi_tmtheme_url }}"
+    dest: "{{ yazi_config_dir }}/Catppuccin-mocha.tmTheme"
+    checksum: "{{ yazi_tmtheme_checksum }}"
+    mode: "0644"

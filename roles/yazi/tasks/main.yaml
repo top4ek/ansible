@@ -1,0 +1,12 @@
+---
+- name: Warn about unsupported platform
+  ansible.builtin.debug:
+    msg: >-
+      yazi is only packaged for Archlinux in this repository, while
+      {{ inventory_hostname }} runs {{ ansible_facts['os_family'] }};
+      skipping the yazi role without error.
+  when: ansible_facts['os_family'] != 'Archlinux'
+
+- name: Apply the Archlinux tasks
+  ansible.builtin.include_tasks: Archlinux.yaml
+  when: ansible_facts['os_family'] == 'Archlinux'

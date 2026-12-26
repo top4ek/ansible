@@ -1,0 +1,23 @@
+---
+yazi_config_dir: "/home/{{ admin_user }}/.config/yazi"
+
+yazi_packages:
+  - yazi
+  - 7zip
+  - poppler
+  - fd
+  - ripgrep
+  - djvulibre
+  - udisks2
+
+yazi_plugins:
+  - yazi-rs/plugins:chmod
+  - yazi-rs/plugins:git
+  - yazi-rs/plugins:mount
+  - Shallow-Seek/djvu-view
+
+yazi_theme_url: "https://raw.githubusercontent.com/catppuccin/yazi/d62802be39210ea10e54b3e3b09735c6cb9e57c1/themes/mocha/catppuccin-mocha-mauve.toml"
+yazi_theme_checksum: "sha256:79d14028498ecf7da42fe3dc53b4436b43a24c723a0dea93020bffd23d235436"
+
+yazi_tmtheme_url: "https://raw.githubusercontent.com/catppuccin/bat/6810349b28055dce54076712fc05fc68da4b8ec0/themes/Catppuccin%20Mocha.tmTheme"
+yazi_tmtheme_checksum: "sha256:395566f08ceb301b936b91c077690ef94f7aeb651b121553f201c99c2bd4aa77"

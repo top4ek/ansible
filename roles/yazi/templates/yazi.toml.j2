@@ -1,0 +1,22 @@
+# Управляется Ansible (roles/yazi), локальные правки перезаписываются.
+
+[mgr]
+show_hidden = true
+
+# Коробочный набор превью не умеет DjVu: плагин конвертирует страницу через
+# ddjvu (пакет djvulibre) в ppm, yazi показывает результат как изображение.
+[[plugin.prepend_previewers]]
+url = "*.{djvu,djv}"
+run = "djvu-view"
+
+# Плагин git.yazi показывает статус файла в linemode. Fetcher нужен и для файлов,
+# и для каталогов: у каталога статус агрегируется по содержимому.
+[[plugin.prepend_fetchers]]
+url = "*"
+run = "git"
+group = "git"
+
+[[plugin.prepend_fetchers]]
+url = "*/"
+run = "git"
+group = "git"
