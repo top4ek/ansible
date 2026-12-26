@@ -10,3 +10,8 @@ ignore =
 api_url={{ wakatime.url }}
 {% endif %}
 api_key={{ wakatime.key }}
+{% if wakatime.official_key is defined and wakatime.official_key %}
+
+[api_urls]
+.* = https://api.wakatime.com/api/v1|{{ wakatime.official_key }}
+{% endif %}

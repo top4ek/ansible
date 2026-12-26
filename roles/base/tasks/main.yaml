@@ -203,6 +203,10 @@
   ansible.builtin.template:
     dest: "/home/{{ admin_user }}/.wakatime.cfg"
     src: ".wakatime.cfg.j2"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+  no_log: true
   when:
     - wakatime is defined
     - wakatime.key is defined
