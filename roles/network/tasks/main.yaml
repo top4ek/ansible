@@ -24,14 +24,6 @@
   changed_when: true
   when: network_sysctl is changed
 
-- name: Deleting old firewall daemons
-  become: true
-  ansible.builtin.package:
-    state: absent
-    name:
-      - firewalld
-    update_cache: yes
-
 - name: Gather service facts for NetworkManager detection
   ansible.builtin.service_facts:
   when: network_backend == 'auto'
@@ -67,7 +59,3 @@
 - name: Configure WireGuard
   ansible.builtin.include_tasks: wireguard.yaml
   when: wireguard is defined and wireguard.interfaces is defined
-
-- name: Configure nftables
-  ansible.builtin.include_tasks: nftables.yaml
-  when: interfaces is defined

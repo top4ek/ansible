@@ -1,0 +1,85 @@
+#!/usr/sbin/nft -f
+
+flush ruleset
+
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    iifname "lo" accept;
+
+{% for iface, config in nftables.interfaces.items() if config.trusted | default(false) %}
+    iifname "{{ iface }}" accept;
+{% endfor %}
+
+    ct state related,established accept;
+    ct state invalid drop;
+
+    iifname != "lo" ip saddr 127.0.0.0/8 drop;
+
+{# VRRP must reach Keepalived before the multicast drops below. #}
+{% for iface, config in nftables.interfaces.items() if config.protocols | default([]) %}
+    iifname "{{ iface }}" ip protocol { {{ config.protocols | join(', ') }} } accept;
+{% endfor %}
+
+    fib daddr type broadcast drop;
+    fib daddr type multicast drop;
+    fib daddr type anycast drop;
+    ip daddr 224.0.0.0/4 drop;
+
+    tcp dport {{ ansible_port | default(22) }} tcp flags & (fin|syn|rst|ack) == syn ct state new accept;
+
+{% for iface, config in nftables.interfaces.items() %}
+{% set ports = config.open_ports | default({}) %}
+{% if ports.udp | default([]) %}
+    iifname "{{ iface }}" ip protocol udp udp dport { {{ ports.udp | join(', ') }} } accept;
+{% endif %}
+{% if ports.tcp | default([]) %}
+    iifname "{{ iface }}" tcp dport { {{ ports.tcp | join(', ') }} } tcp flags & (fin|syn|rst|ack) == syn ct state new accept;
+{% endif %}
+{% if config.ping | default(false) %}
+    iifname "{{ iface }}" icmp type echo-request ct state new accept;
+{% endif %}
+{% endfor %}
+
+    icmp type destination-unreachable ct state new accept
+    icmp type time-exceeded ct state new accept
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+
+    ct state { related, established } accept
+    ct state invalid drop
+
+{% for rule in nftables.forward | default([]) %}
+    iifname "{{ rule.from }}" oifname "{{ rule.to }}" accept
+{% endfor %}
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+    ct state { established, related, new } accept
+    iifname "lo" accept
+  }
+}
+
+{% if nftables.snat | default([]) %}
+table ip nat {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    counter;
+  }
+
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+{% for rule in nftables.snat %}
+{% if rule.source is defined %}
+    ip saddr {{ rule.source }} oifname "{{ rule.out_interface }}" snat to {{ rule.to }};
+{% else %}
+    iifname "{{ rule.in_interface }}" oifname "{{ rule.out_interface }}" snat to {{ rule.to }};
+{% endif %}
+{% endfor %}
+  }
+}
+{% endif %}

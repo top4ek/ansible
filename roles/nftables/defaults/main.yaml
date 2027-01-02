@@ -1,0 +1,27 @@
+---
+# Define nftables in inventory. An empty interfaces mapping applies the base policy.
+# TCP/UDP ports, IPv4 protocols and IPv4 ping are opt-in per interface.
+# trusted allows all input on the interface, not forwarding.
+# Forward directions are explicit; established/related replies are allowed.
+# SNAT is IPv4 and matches either a source address/prefix or an input interface.
+# nftables:
+#   interfaces:
+#     eth0:
+#       open_ports:
+#         tcp: [80, 443]
+#         udp: [443, 51820]
+#       protocols: [vrrp, gre]
+#       ping: true
+#     wg0:
+#       trusted: true
+#   forward:
+#     - from: wg0
+#       to: eth0
+#   snat:
+#     - source: 10.10.0.0/24
+#       out_interface: eth0
+#       to: 192.0.2.10
+#     - in_interface: awg0
+#       out_interface: eth0
+#       to: 192.0.2.10
+{}

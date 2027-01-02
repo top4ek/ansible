@@ -1,6 +1,8 @@
 ---
 - name: Configure interfaces via interfaces
-  when: not network_use_networkmanager
+  when:
+    - not network_use_networkmanager
+    - interfaces | length > 0
   become: true
   ansible.builtin.template:
     src: interfaces.j2

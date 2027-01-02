@@ -1,11 +1,27 @@
-- name: Installing required packages
+---
+- name: Validate nftables configuration
+  ansible.builtin.assert:
+    that:
+      - nftables is defined
+      - nftables is mapping
+      - nftables.interfaces is defined
+      - nftables.interfaces is mapping
+    fail_msg: Define nftables.interfaces as a mapping in inventory (use {} for the base policy).
+
+- name: Remove firewalld
+  become: true
+  ansible.builtin.package:
+    name: firewalld
+    state: absent
+
+- name: Install nftables
   become: true
   ansible.builtin.package:
     name: nftables
     state: present
     update_cache: true
 
-- name: "Generating nftables rules"
+- name: Render nftables rules
   become: true
   ansible.builtin.template:
     src: "nftables.conf.j2"
@@ -15,7 +31,7 @@
     group: "{{ 'root' if ansible_facts['os_family'] == 'Alpine' else 'adm' }}"
     mode: "0644"
     validate: "nft --check --file %s"
-  notify: "Restarting firewall rules"
+  notify: Restart nftables
 
 - name: Enable and start nftables service
   become: true
