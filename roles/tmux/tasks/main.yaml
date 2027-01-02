@@ -18,6 +18,7 @@
     repo: "https://github.com/catppuccin/tmux.git"
     dest: "/home/{{ admin_user }}/.config/tmux/plugins/catppuccin/tmux"
     single_branch: true
+    refspec: "+refs/tags/*:refs/tags/*"
     update: true
     version: "v2.3"
 
