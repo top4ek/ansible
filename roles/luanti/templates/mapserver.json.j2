@@ -7,10 +7,8 @@
 	"enablesearch": true,
 	"enableinitialrendering": true,
 	"enabletransparency": false,
-	"enablemediarepository": false,
 	"webdev": false,
 	"webapi": {
-		"enablemapblock": false,
 		"secretkey": "{{ luanti_map.password }}"
 	},
 	"layers": [
@@ -45,6 +43,7 @@
 		"digiterms": true,
 		"digilines": true,
 		"travelnet": true,
+		"respawn_places": true,
 		"mapserver_player": true,
 		"mapserver_poi": true,
 		"mapserver_label": true,
@@ -67,7 +66,6 @@
 	},
 	"mapblockaccessor": {
 		"expiretime": "10s",
-		"purgetime": "15s",
 		"maxitems": 50
 	},
 	"defaultoverlays": [
@@ -76,11 +74,10 @@
 		"mapserver_player"
 	],
 	"pagename": "Minetest Mapserver",
-	"skins": {
-		"enableskinsdb": false,
-		"skinspath": ""
-	},
 	"worldpath": "./",
 	"datapath": "./",
-	"colorstxtpath": "./"
+	"colorstxtpath": "./",
+	"respawn": {
+		"placescolor": "green"
+	}
 }
